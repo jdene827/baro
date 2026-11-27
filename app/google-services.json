@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "723147024066",
+    "project_id": "com-example-baro-b8df2",
+    "storage_bucket": "com-example-baro-b8df2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:723147024066:android:cfeb57e58e9158e9453d5b",
+        "android_client_info": {
+          "package_name": "app.baro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQiuSyYHAaliDzaQ4AImWXdqnWzoy1NxI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:723147024066:android:bb7a515660f19096453d5b",
+        "android_client_info": {
+          "package_name": "com.example.baro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQiuSyYHAaliDzaQ4AImWXdqnWzoy1NxI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

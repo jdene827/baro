@@ -1,0 +1,1329 @@
+package com.example.baro
+
+import android.Manifest
+import android.app.Activity
+import android.app.ActivityManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.example.baro.ui.theme.BaroTheme
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import java.lang.ref.WeakReference
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+// iOS Dark Mode System Color Palette
+private val IOSBackground = Color(0xFF000000)
+private val IOSCardBackground = Color(0xFF1C1C1E)
+private val IOSCardBorder = Color(0xFF2C2C2E)
+private val IOSBlue = Color(0xFF0A84FF)
+private val IOSGreen = Color(0xFF30D158)
+private val IOSRed = Color(0xFFFF453A)
+private val IOSOrange = Color(0xFFFF9F0A)
+private val IOSIndigo = Color(0xFF5E5CE6)
+private val IOSSubText = Color(0xFF8E8E93)
+
+data class AppInfo(
+    val appName: String,
+    val packageName: String,
+    val icon: Drawable?
+)
+
+const val BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/8191783887"
+const val REWARDED_AD_UNIT_ID = "ca-app-pub-1638720085697677/7263126854"
+
+private const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/8191783887"
+private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-1638720085697677/7263126854"
+
+private val ACTIVE_BANNER_AD_UNIT_ID =
+    if (BuildConfig.USE_TEST_ADS) TEST_BANNER_AD_UNIT_ID else BANNER_AD_UNIT_ID
+
+private val ACTIVE_REWARDED_AD_UNIT_ID =
+    if (BuildConfig.USE_TEST_ADS) TEST_REWARDED_AD_UNIT_ID else REWARDED_AD_UNIT_ID
+
+fun drawableToBitmap(drawable: Drawable): android.graphics.Bitmap {
+    if (drawable is android.graphics.drawable.BitmapDrawable) {
+        return drawable.bitmap
+    }
+    val bitmap = android.graphics.Bitmap.createBitmap(
+        drawable.intrinsicWidth.coerceAtLeast(1),
+        drawable.intrinsicHeight.coerceAtLeast(1),
+        android.graphics.Bitmap.Config.ARGB_8888
+    )
+    val canvas = android.graphics.Canvas(bitmap)
+    drawable.setBounds(0, 0, canvas.width, canvas.height)
+    drawable.draw(canvas)
+    return bitmap
+}
+
+fun isServiceRunning(context: Context, serviceClass: Class<*>): Boolean {
+    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+    @Suppress("DEPRECATION")
+    val runningServices = manager.getRunningServices(Integer.MAX_VALUE) ?: return false
+    for (service in runningServices) {
+        if (serviceClass.name == service.service.className) {
+            return true
+        }
+    }
+    return false
+}
+
+fun updateServiceButtons(context: Context) {
+    if (isServiceRunning(context, FloatingOverlayService::class.java)) {
+        val updateIntent = Intent(context, FloatingOverlayService::class.java).apply {
+            action = FloatingOverlayService.ACTION_UPDATE_BUTTONS
+        }
+        context.startService(updateIntent)
+    }
+}
+
+fun recheckServiceEntitlements(context: Context) {
+    if (isServiceRunning(context, FloatingOverlayService::class.java)) {
+        val recheckIntent = Intent(context, FloatingOverlayService::class.java).apply {
+            action = FloatingOverlayService.ACTION_RECHECK_EXPIRATIONS
+        }
+        context.startService(recheckIntent)
+    }
+}
+
+private object RewardedAdManager {
+    private data class Request(
+        val activityReference: WeakReference<Activity>,
+        val onRewardEarned: () -> Unit,
+        val onFinished: () -> Unit
+    )
+
+    private var cachedAd: RewardedAd? = null
+    private var isLoading = false
+    private var isShowing = false
+    private var pendingRequest: Request? = null
+    private var applicationContext: Context? = null
+
+    fun show(context: Context, onRewardEarned: () -> Unit, onFinished: () -> Unit) {
+        val activity = context as? Activity
+        if (activity == null || isShowing || pendingRequest != null) {
+            if (activity == null) onFinished()
+            return
+        }
+        applicationContext = context.applicationContext
+        val request = Request(WeakReference(activity), onRewardEarned, onFinished)
+        val ad = cachedAd
+        if (ad != null) {
+            cachedAd = null
+            present(ad, request)
+        } else {
+            pendingRequest = request
+            loadAd()
+        }
+    }
+
+    private fun loadAd() {
+        val context = applicationContext ?: return
+        if (isLoading || cachedAd != null) return
+        isLoading = true
+        RewardedAd.load(context, ACTIVE_REWARDED_AD_UNIT_ID, AdRequest.Builder().build(),
+            object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    isLoading = false
+                    val request = pendingRequest
+                    if (request != null) {
+                        pendingRequest = null
+                        present(ad, request)
+                    } else cachedAd = ad
+                }
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    isLoading = false
+                    val request = pendingRequest
+                    if (request != null) {
+                        pendingRequest = null
+                        Toast.makeText(context, "보상형 광고를 불러오지 못했습니다. 다시 시도해 주세요.", Toast.LENGTH_SHORT).show()
+                        request.onFinished()
+                    }
+                }
+            })
+    }
+
+    private fun present(ad: RewardedAd, request: Request) {
+        val activity = request.activityReference.get()
+        if (activity == null) {
+            request.onFinished()
+            return
+        }
+        isShowing = true
+        var didFinish = false
+        fun finish(reloadNextAd: Boolean) {
+            if (didFinish) return
+            didFinish = true
+            isShowing = false
+            request.onFinished()
+            if (reloadNextAd) loadAd()
+        }
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() { finish(reloadNextAd = true) }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                Toast.makeText(activity, "보상형 광고를 표시하지 못했습니다.", Toast.LENGTH_SHORT).show()
+                finish(reloadNextAd = true)
+            }
+        }
+        try {
+            ad.show(activity) { request.onRewardEarned() }
+        } catch (_: RuntimeException) {
+            Toast.makeText(activity, "보상형 광고를 표시하지 못했습니다.", Toast.LENGTH_SHORT).show()
+            finish(reloadNextAd = true)
+        }
+    }
+}
+
+fun showRewardedAd(context: Context, onRewardEarned: () -> Unit, onAdClosed: () -> Unit) {
+    RewardedAdManager.show(context, onRewardEarned, onAdClosed)
+}
+
+@Composable
+fun GoogleAdBanner(position: String) {
+    val context = LocalContext.current
+    val currentAdUnitId = ACTIVE_BANNER_AD_UNIT_ID
+    val adView = remember(currentAdUnitId) {
+        AdView(context).apply {
+            adUnitId = currentAdUnitId
+            val density = context.resources.displayMetrics.density
+            val adWidth = (context.resources.displayMetrics.widthPixels / density).toInt()
+            setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, if (adWidth > 0) adWidth else 320))
+        }
+    }
+    DisposableEffect(adView) {
+        adView.loadAd(AdRequest.Builder().build())
+        onDispose { adView.destroy() }
+    }
+    AndroidView(factory = { adView }, modifier = Modifier.fillMaxWidth().wrapContentHeight())
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FloatingAppScreen() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var hasPermission by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Settings.canDrawOverlays(context)
+            } else {
+                true
+            }
+        )
+    }
+
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    var isServiceActive by remember {
+        mutableStateOf(isServiceRunning(context, FloatingOverlayService::class.java))
+    }
+
+    var isSubButtonsVisible by remember { mutableStateOf(AppPrefs.isSubButtonsVisible(context)) }
+    var isTransparentMode by remember { mutableStateOf(AppPrefs.isTransparentMode(context)) }
+    var transparencyAlpha by remember { mutableStateOf(AppPrefs.getTransparencyAlpha(context)) }
+    var isPositionLocked by remember { mutableStateOf(AppPrefs.isPositionLocked(context)) }
+    var isGroupingOn by remember { mutableStateOf(AppPrefs.isGroupingEnabled(context)) }
+    var currentLang by remember { mutableStateOf(AppPrefs.getLanguage(context)) }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        hasCameraPermission = isGranted
+    }
+
+    var clockRefreshTrigger by remember { mutableStateOf(0) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    hasPermission = Settings.canDrawOverlays(context)
+                }
+                hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                isServiceActive = isServiceRunning(context, FloatingOverlayService::class.java)
+                isSubButtonsVisible = AppPrefs.isSubButtonsVisible(context)
+                isTransparentMode = AppPrefs.isTransparentMode(context)
+                transparencyAlpha = AppPrefs.getTransparencyAlpha(context)
+                isPositionLocked = AppPrefs.isPositionLocked(context)
+                isGroupingOn = AppPrefs.isGroupingEnabled(context)
+                clockRefreshTrigger++
+                recheckServiceEntitlements(context)
+            }
+        }
+        val clockChangeReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                clockRefreshTrigger++
+            }
+        }
+        val clockChangeFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+        ContextCompat.registerReceiver(
+            context,
+            clockChangeReceiver,
+            clockChangeFilter,
+            ContextCompat.RECEIVER_EXPORTED
+        )
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            context.unregisterReceiver(clockChangeReceiver)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            clockRefreshTrigger++
+        }
+    }
+
+    var selectedButtonIndex by remember { mutableStateOf<Int?>(null) }
+    var adExtendingIndex by remember { mutableStateOf<Int?>(null) }
+    var refreshTrigger by remember { mutableStateOf(0) }
+    var draggedIndex by remember { mutableStateOf<Int?>(null) }
+    var draggingOffsetY by remember { mutableFloatStateOf(0f) }
+    val cardHeightPx = with(LocalDensity.current) { 140.dp.toPx() }
+    val listState = rememberLazyListState()
+    var buttonCount by remember { mutableStateOf(AppPrefs.getButtonCount(context)) }
+
+    LaunchedEffect(draggedIndex, draggingOffsetY) {
+        val current = draggedIndex ?: return@LaunchedEffect
+        while (draggedIndex != null) {
+            val layoutInfo = listState.layoutInfo
+            val viewportHeight = layoutInfo.viewportSize.height
+            val draggedItem = layoutInfo.visibleItemsInfo.find { it.index == current }
+
+            if (draggedItem != null && viewportHeight > 0) {
+                val itemTop = draggedItem.offset
+                val itemBottom = draggedItem.offset + draggedItem.size
+                val edgeThreshold = 120
+
+                if (itemTop < edgeThreshold && current > 0) {
+                    listState.scrollBy(-18f)
+                    delay(12)
+                } else if (itemBottom > viewportHeight - edgeThreshold && current < buttonCount - 1) {
+                    listState.scrollBy(18f)
+                    delay(12)
+                } else {
+                    delay(50)
+                }
+            } else {
+                delay(50)
+            }
+        }
+    }
+
+    var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+    
+    var buttonPackages by remember {
+        mutableStateOf(
+            List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+        )
+    }
+    var buttonEnabledStates by remember {
+        mutableStateOf(
+            List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+        )
+    }
+
+    var isWatchingAd by remember { mutableStateOf(false) }
+    var showExitDialog by remember { mutableStateOf(false) }
+    var pendingUpdateInfo by remember { mutableStateOf<Pair<com.google.android.play.core.appupdate.AppUpdateInfo, com.google.android.play.core.appupdate.AppUpdateManager>?>(null) }
+
+    LaunchedEffect(Unit) {
+        val activity = context as? Activity
+        if (activity != null) {
+            InAppUpdateManager.checkForFlexibleUpdate(activity) { info, manager ->
+                pendingUpdateInfo = Pair(info, manager)
+            }
+        }
+    }
+
+    androidx.activity.compose.BackHandler {
+        showExitDialog = true
+    }
+
+    if (pendingUpdateInfo != null) {
+        val (info, manager) = pendingUpdateInfo!!
+        AlertDialog(
+            onDismissRequest = {
+                InAppUpdateManager.recordPromptDismissed(context)
+                pendingUpdateInfo = null
+            },
+            containerColor = IOSCardBackground,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(Strings.get(context, "update_title", currentLang), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text(Strings.get(context, "update_msg", currentLang), color = IOSSubText) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val activity = context as? Activity
+                    if (activity != null) {
+                        InAppUpdateManager.startFlexibleUpdate(activity, info, manager)
+                    }
+                    pendingUpdateInfo = null
+                }) {
+                    Text(Strings.get(context, "update_btn", currentLang), color = IOSBlue, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    InAppUpdateManager.recordPromptDismissed(context)
+                    pendingUpdateInfo = null
+                }) {
+                    Text(Strings.get(context, "later_btn", currentLang), color = IOSSubText)
+                }
+            }
+        )
+    }
+
+    if (showExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitDialog = false },
+            containerColor = IOSCardBackground,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(Strings.get(context, "exit_title", currentLang), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text(Strings.get(context, "exit_msg", currentLang), color = IOSSubText) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExitDialog = false
+                    val serviceIntent = Intent(context, FloatingOverlayService::class.java)
+                    context.stopService(serviceIntent)
+                    (context as? Activity)?.finish()
+                }) {
+                    Text(Strings.get(context, "exit_btn", currentLang), color = IOSRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitDialog = false }) {
+                    Text(Strings.get(context, "cancel", currentLang), color = IOSBlue)
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        MobileAds.initialize(context)
+        val pm = context.packageManager
+        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(mainIntent, 0)
+        }
+        installedApps = resolveInfos.mapNotNull { resolveInfo ->
+            val appName = resolveInfo.loadLabel(pm).toString()
+            val packageName = resolveInfo.activityInfo.packageName
+            val icon = resolveInfo.loadIcon(pm)
+            AppInfo(appName, packageName, icon)
+        }.distinctBy { it.packageName }.sortedBy { it.appName }
+    }
+
+    Scaffold(
+        containerColor = IOSBackground,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = IOSBackground,
+                    titleContentColor = Color.White
+                ),
+                title = {
+                    val lang = currentLang
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_launcher_foreground),
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "BARO",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 2.sp
+                                    ),
+                                    color = Color.White
+                                )
+                                Surface(
+                                    color = IOSBlue,
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = Strings.get(context, "badge_text"),
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Text(
+                                text = Strings.get(context, "app_description"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IOSSubText
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        val lang = currentLang
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .background(IOSBackground)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // iOS Segmented Language Selector Capsule
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = IOSCardBackground,
+                border = BorderStroke(1.dp, IOSCardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(6.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = Strings.get(context, "language_label", currentLang),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("ko" to "🇰🇷 한국어", "en" to "🇺🇸 English").forEach { (code, label) ->
+                            val isSelected = currentLang == code
+                            Surface(
+                                onClick = {
+                                    AppPrefs.setLanguage(context, code)
+                                    currentLang = code
+                                    refreshTrigger++
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) IOSBlue else IOSCardBorder,
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // iOS Control Center Style Service Toggle Card
+            Surface(
+                onClick = {
+                    val serviceIntent = Intent(context, FloatingOverlayService::class.java)
+                    if (isServiceActive) {
+                        context.stopService(serviceIntent)
+                        isServiceActive = false
+                    } else {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(intent)
+                        } else {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                context.startForegroundService(serviceIntent)
+                            } else {
+                                context.startService(serviceIntent)
+                            }
+                            isServiceActive = true
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(20.dp),
+                color = if (isServiceActive) IOSGreen else IOSRed,
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = if (isServiceActive) Strings.get(context, "running", currentLang) else Strings.get(context, "stopped", currentLang),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                }
+            }
+
+            // iOS Home Screen Navigation Button
+            Surface(
+                onClick = {
+                    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    context.startActivity(homeIntent)
+                },
+                shape = RoundedCornerShape(20.dp),
+                color = IOSCardBackground,
+                border = BorderStroke(1.dp, IOSCardBorder),
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = Strings.get(context, "go_home", currentLang),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = IOSBlue
+                    )
+                }
+            }
+
+            // iOS Inset Grouped Section Header
+            val countLabel = if (currentLang == "en") {
+                "${Strings.get(context, "button_settings", currentLang)} (${buttonCount})"
+            } else {
+                "${Strings.get(context, "button_settings", currentLang)} (${buttonCount}${Strings.get(context, "count_suffix", currentLang)})"
+            }
+            Text(
+                text = countLabel.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontWeight = FontWeight.Bold),
+                color = IOSSubText,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+            )
+
+            // LazyColumn with iOS Grouped Inset Cards
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(buttonCount, key = { it }) { index ->
+                    val isBeingDragged = draggedIndex == index
+                    val offsetY = if (isBeingDragged) draggingOffsetY else 0f
+
+                    ButtonRowItem(
+                        index = index,
+                        pkg = buttonPackages.getOrNull(index),
+                        isEnabled = buttonEnabledStates.getOrNull(index) ?: true,
+                        canDelete = buttonCount > 1,
+                        refreshTrigger = refreshTrigger + clockRefreshTrigger,
+                        currentLang = currentLang,
+                        isDragging = isBeingDragged,
+                        dragOffsetY = offsetY,
+                        modifier = Modifier
+                            .zIndex(if (isBeingDragged) 10f else 1f)
+                            .graphicsLayer {
+                                translationY = offsetY
+                                scaleX = if (isBeingDragged) 1.02f else 1f
+                                scaleY = if (isBeingDragged) 1.02f else 1f
+                            }
+                            .pointerInput(index) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        draggedIndex = index
+                                        draggingOffsetY = 0f
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        draggingOffsetY += dragAmount.y
+
+                                        val current = draggedIndex ?: return@detectDragGesturesAfterLongPress
+                                        val cardH = cardHeightPx + 10.dp.toPx()
+
+                                        if (draggingOffsetY < -cardH * 0.45f && current > 0) {
+                                            val target = current - 1
+                                            AppPrefs.moveButton(context, current, target)
+                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                            buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+                                            draggedIndex = target
+                                            draggingOffsetY += cardH
+                                            refreshTrigger++
+                                        } else if (draggingOffsetY > cardH * 0.45f && current < buttonCount - 1) {
+                                            val target = current + 1
+                                            AppPrefs.moveButton(context, current, target)
+                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                            buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+                                            draggedIndex = target
+                                            draggingOffsetY -= cardH
+                                            refreshTrigger++
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggedIndex = null
+                                        draggingOffsetY = 0f
+                                        updateServiceButtons(context)
+                                    },
+                                    onDragCancel = {
+                                        draggedIndex = null
+                                        draggingOffsetY = 0f
+                                        updateServiceButtons(context)
+                                    }
+                                )
+                            },
+                        onSelectClick = { selectedButtonIndex = index },
+                        onExtendAdClick = {
+                            if (!isWatchingAd) {
+                                adExtendingIndex = index
+                                isWatchingAd = true
+                                showRewardedAd(
+                                    context = context,
+                                    onRewardEarned = { AppPrefs.extendButtonExpiration(context, index) },
+                                    onAdClosed = {
+                                        isWatchingAd = false
+                                        adExtendingIndex = null
+                                        refreshTrigger++
+                                        updateServiceButtons(context)
+                                    }
+                                )
+                            }
+                        },
+                        onToggleEnabled = { enabled ->
+                            AppPrefs.setEnabled(context, index, enabled)
+                            buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+                            updateServiceButtons(context)
+                        },
+                        onDeleteClick = {
+                            AppPrefs.deleteButton(context, index)
+                            buttonCount = AppPrefs.getButtonCount(context)
+                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                            buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+                            refreshTrigger++
+                            updateServiceButtons(context)
+                        }
+                    )
+                }
+
+                // iOS Style Add Button Section
+                item {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    if (buttonCount < 10) {
+                        Surface(
+                            onClick = {
+                                val newCount = AppPrefs.addFreeButton(context)
+                                buttonCount = newCount
+                                buttonPackages = List(newCount) { i -> AppPrefs.getPackage(context, i) }
+                                buttonEnabledStates = List(newCount) { i -> AppPrefs.isEnabled(context, i) }
+                                refreshTrigger++
+                                updateServiceButtons(context)
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            color = IOSBlue,
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = "${Strings.get(context, "free_add", currentLang)}${buttonCount}/10)",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            onClick = {
+                                if (isWatchingAd) return@Surface
+                                isWatchingAd = true
+                                showRewardedAd(
+                                    context = context,
+                                    onRewardEarned = {
+                                        val newCount = AppPrefs.addRewardedButton(
+                                            context,
+                                            System.currentTimeMillis() + 120L * 60 * 60 * 1000L
+                                        )
+                                        buttonCount = newCount
+                                        buttonPackages = List(newCount) { i -> AppPrefs.getPackage(context, i) }
+                                        buttonEnabledStates = List(newCount) { i -> AppPrefs.isEnabled(context, i) }
+                                    },
+                                    onAdClosed = {
+                                        isWatchingAd = false
+                                        refreshTrigger++
+                                        updateServiceButtons(context)
+                                    }
+                                )
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            color = IOSIndigo,
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = Strings.get(context, "ad_add", currentLang),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Permission Warning Banner (iOS Alert Style)
+            if (!hasPermission) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSRed.copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, IOSRed),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = Strings.get(context, "permission_title", currentLang),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Surface(
+                            onClick = {
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                context.startActivity(intent)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = IOSRed
+                        ) {
+                            Text(
+                                text = Strings.get(context, "permission_btn", currentLang),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom Banner Ad
+            GoogleAdBanner("하단")
+        }
+
+        if (isWatchingAd) {
+            AlertDialog(
+                onDismissRequest = {},
+                containerColor = IOSCardBackground,
+                shape = RoundedCornerShape(24.dp),
+                title = { Text(if (adExtendingIndex != null) "버튼 연장 광고 로딩 중..." else "새 버튼 추가 광고 로딩 중...", color = Color.White, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CircularProgressIndicator(color = IOSBlue)
+                    }
+                },
+                confirmButton = {}
+            )
+        }
+
+        // iOS App Selection Modal
+        if (selectedButtonIndex != null) {
+            AlertDialog(
+                onDismissRequest = { selectedButtonIndex = null },
+                containerColor = IOSCardBackground,
+                shape = RoundedCornerShape(24.dp),
+                title = { Text(Strings.get(context, "select_action"), color = Color.White, fontWeight = FontWeight.Bold) },
+                text = {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            Text(
+                                text = "기본 제공 기능",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IOSSubText,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(IOSCardBorder)
+                                    .padding(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            val idx = selectedButtonIndex!!
+                                            AppPrefs.setPackage(context, idx, "ACTION_FLASHLIGHT")
+                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                            selectedButtonIndex = null
+                                            updateServiceButtons(context)
+                                        }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("💡", style = MaterialTheme.typography.titleLarge)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(Strings.get(context, "flashlight"), style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
+                                        Text("토글 기능", style = MaterialTheme.typography.bodySmall, color = IOSSubText)
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            val idx = selectedButtonIndex!!
+                                            AppPrefs.setPackage(context, idx, "ACTION_COUNTER")
+                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                            selectedButtonIndex = null
+                                            updateServiceButtons(context)
+                                        }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("🔢", style = MaterialTheme.typography.titleLarge)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("개별 카운터", style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
+                                        Text("터치 +1, 더블터치 -1, 꾹 눌러서 리셋", style = MaterialTheme.typography.bodySmall, color = IOSSubText)
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            val idx = selectedButtonIndex!!
+                                            AppPrefs.setPackage(context, idx, "ACTION_STOPWATCH")
+                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                            selectedButtonIndex = null
+                                            updateServiceButtons(context)
+                                        }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("⏱️", style = MaterialTheme.typography.titleLarge)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(Strings.get(context, "stopwatch"), style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
+                                        Text("시작/정지, 꾹 눌러 리셋", style = MaterialTheme.typography.bodySmall, color = IOSSubText)
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            val idx = selectedButtonIndex!!
+                                            AppPrefs.setPackage(context, idx, "ACTION_VOLUME")
+                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                            selectedButtonIndex = null
+                                            updateServiceButtons(context)
+                                        }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("🔊", style = MaterialTheme.typography.titleLarge)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(Strings.get(context, "volume_control"), style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
+                                        Text(Strings.get(context, "volume_desc"), style = MaterialTheme.typography.bodySmall, color = IOSSubText)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "설치된 앱 목록",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IOSSubText,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                        }
+
+                        items(installedApps) { app ->
+                            val bitmap = remember(app.icon) { app.icon?.let { drawableToBitmap(it).asImageBitmap() } }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val idx = selectedButtonIndex!!
+                                        AppPrefs.setPackage(context, idx, app.packageName)
+                                        buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                        selectedButtonIndex = null
+                                        updateServiceButtons(context)
+                                    }
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (bitmap != null) {
+                                    Image(
+                                        bitmap = bitmap,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.size(36.dp))
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(app.appName, style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val idx = selectedButtonIndex!!
+                        AppPrefs.setPackage(context, idx, null)
+                        buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                        selectedButtonIndex = null
+                        updateServiceButtons(context)
+                    }) {
+                        Text("설정 해제", color = IOSRed, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selectedButtonIndex = null }) {
+                        Text(Strings.get(context, "cancel"), color = IOSBlue)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun ButtonRowItem(
+    index: Int,
+    pkg: String?,
+    isEnabled: Boolean,
+    canDelete: Boolean,
+    refreshTrigger: Int,
+    currentLang: String,
+    onSelectClick: () -> Unit,
+    onExtendAdClick: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onDeleteClick: () -> Unit,
+    onMoveUpClick: (() -> Unit)? = null,
+    onMoveDownClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    isDragging: Boolean = false,
+    dragOffsetY: Float = 0f
+) {
+    val context = LocalContext.current
+    val expiration = remember(refreshTrigger) { AppPrefs.getButtonExpiration(context, index) }
+    val now = System.currentTimeMillis()
+    val remainingMillis = expiration - now
+    val isExpired = index >= 10 && !AppPrefs.isTimeEntitlementActive(expiration, now)
+
+    val expirationText = if (index < 10) {
+        Strings.get(context, "unlimited")
+    } else if (remainingMillis > 0) {
+        val totalHours = remainingMillis / (1000 * 60 * 60)
+        val remainingMinutes = (remainingMillis / (1000 * 60)) % 60
+        if (remainingMinutes > 0) {
+            "${Strings.get(context, "remaining_time")}${totalHours}${Strings.get(context, "hours_left")}${remainingMinutes}${Strings.get(context, "minutes_left")}"
+        } else {
+            "${Strings.get(context, "remaining_time")}${totalHours}${Strings.get(context, "hour_left")}"
+        }
+    } else {
+        Strings.get(context, "expired")
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (isDragging) Color(0xFF2C2C2E) else IOSCardBackground,
+        border = BorderStroke(if (isDragging) 2.dp else 1.dp, if (isDragging) IOSBlue else (if (isExpired) IOSRed.copy(alpha = 0.5f) else IOSCardBorder)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        var groupState by remember(index, refreshTrigger) { mutableStateOf(AppPrefs.getButtonGroup(context, index)) }
+
+        Column(
+            modifier = Modifier
+                .padding(12.dp)
+                .fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "${Strings.get(context, "btn_prefix")}${index + 1}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = IOSCardBorder
+                        ) {
+                            Text(
+                                text = Strings.get(context, "drag_reorder_hint"),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IOSSubText
+                            )
+                        }
+                    }
+                    val typeLabel = when (pkg) {
+                        "ACTION_FLASHLIGHT" -> Strings.get(context, "flashlight")
+                        "ACTION_COUNTER" -> Strings.get(context, "counter")
+                        "ACTION_STOPWATCH" -> Strings.get(context, "stopwatch")
+                        "ACTION_VOLUME" -> Strings.get(context, "volume_control")
+                        else -> if (pkg.isNullOrEmpty()) Strings.get(context, "no_app") else pkg
+                    }
+                    Text(
+                        text = typeLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = IOSBlue,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = expirationText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isExpired) IOSRed else IOSSubText
+                    )
+                }
+
+                Switch(
+                    checked = isEnabled,
+                    onCheckedChange = onToggleEnabled,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = IOSGreen,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = IOSCardBorder
+                    ),
+                    modifier = Modifier.scale(0.85f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // iOS Group Segmented Capsule Chips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(Strings.get(context, "group"), style = MaterialTheme.typography.bodySmall, color = IOSSubText)
+                listOf(1 to Strings.get(context, "group_1"), 2 to Strings.get(context, "group_2"), 3 to Strings.get(context, "group_3")).forEach { (grpId, label) ->
+                    val chipColor = when(grpId) {
+                        1 -> IOSRed
+                        2 -> IOSOrange
+                        3 -> IOSBlue
+                        else -> IOSBlue
+                    }
+                    val isGroupSelected = groupState == grpId
+                    Surface(
+                        onClick = {
+                            groupState = grpId
+                            AppPrefs.setButtonGroup(context, index, grpId)
+                            BaroAnalytics.logGroupChange(context, index, grpId)
+                            if (isServiceRunning(context, FloatingOverlayService::class.java)) {
+                                val intent = Intent(context, FloatingOverlayService::class.java).apply {
+                                    action = FloatingOverlayService.ACTION_UPDATE_SETTINGS
+                                }
+                                context.startService(intent)
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isGroupSelected) chipColor else IOSCardBorder,
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = if (isGroupSelected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // iOS Action Pill Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (onMoveUpClick != null) {
+                        Surface(
+                            onClick = onMoveUpClick,
+                            shape = RoundedCornerShape(10.dp),
+                            color = IOSCardBorder
+                        ) {
+                            Text(
+                                text = Strings.get(context, "move_up"),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IOSBlue,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (onMoveDownClick != null) {
+                        Surface(
+                            onClick = onMoveDownClick,
+                            shape = RoundedCornerShape(10.dp),
+                            color = IOSCardBorder
+                        ) {
+                            Text(
+                                text = Strings.get(context, "move_down"),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IOSBlue,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (index >= 10) {
+                        Surface(
+                            onClick = onExtendAdClick,
+                            shape = RoundedCornerShape(10.dp),
+                            color = IOSIndigo
+                        ) {
+                            Text(
+                                text = Strings.get(context, "extend_ad"),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Surface(
+                        onClick = onSelectClick,
+                        shape = RoundedCornerShape(10.dp),
+                        color = IOSBlue
+                    ) {
+                        Text(
+                            text = Strings.get(context, "change"),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (canDelete) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TextButton(
+                            onClick = onDeleteClick,
+                            contentPadding = PaddingValues(2.dp)
+                        ) {
+                            Text(Strings.get(context, "delete"), style = MaterialTheme.typography.labelSmall, color = IOSRed, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun FloatingAppScreenPreview() {
+    BaroTheme {
+        FloatingAppScreen()
+    }
+}
