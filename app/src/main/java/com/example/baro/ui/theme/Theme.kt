@@ -1,31 +1,39 @@
 package com.example.baro.ui.theme
 
-import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80,
-    background = Color(0xFF121212), // Rich dark gray
-    surface = Color(0xFF1E1E1E),     // Rich dark gray surface
-    onBackground = Color.White,
-    onSurface = Color.White
-)
+// --- Bento Grid & Modern Dark Design Tokens ---
+val SurfaceBase = Color(0xFF090D16)     // Tier 1: Deep rich OLED background
+val SurfaceCard = Color(0xFF131B2E)     // Tier 2: Bento card background
+val SurfaceElevated = Color(0xFF1E293B) // Tier 3: Elevated dialog / sheet background
+val AccentCyan = Color(0xFF00F0FF)      // Cyber Cyan accent
+val AccentBlue = Color(0xFF0A84FF)      // System Blue accent
+val AccentSky = Color(0xFF38BDF8)       // Sky blue accent
+val TextPrimary = Color(0xFFFFFFFF)     // Primary white text
+val TextSecondary = Color(0xFF94A3B8)   // Secondary slate text
+val BorderStrokeColor = Color(0xFF334155) // Sleek border stroke
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+val BentoCornerCard = 16.dp
+val BentoCornerButton = 12.dp
+val BentoCornerChip = 8.dp
+val BentoSpacing = 16.dp
+val BentoHalfSpacing = 12.dp
+
+private val BentoDarkColorScheme = darkColorScheme(
+    primary = AccentCyan,
+    secondary = AccentBlue,
+    tertiary = AccentSky,
+    background = SurfaceBase,
+    surface = SurfaceCard,
+    onBackground = TextPrimary,
+    onSurface = TextPrimary,
+    surfaceVariant = SurfaceElevated,
+    onSurfaceVariant = TextSecondary,
+    outline = BorderStrokeColor
 )
 
 @Composable
@@ -34,18 +42,8 @@ fun BaroTheme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = BentoDarkColorScheme,
         typography = Typography,
         content = content
     )

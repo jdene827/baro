@@ -2,7 +2,6 @@ package com.example.baro
 
 import android.Manifest
 import android.app.Activity
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -49,7 +48,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.example.baro.ui.theme.BaroTheme
+import com.example.baro.ui.theme.*
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
@@ -63,16 +62,90 @@ import java.lang.ref.WeakReference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// iOS Dark Mode System Color Palette
-private val IOSBackground = Color(0xFF000000)
-private val IOSCardBackground = Color(0xFF1C1C1E)
-private val IOSCardBorder = Color(0xFF2C2C2E)
-private val IOSBlue = Color(0xFF0A84FF)
-private val IOSGreen = Color(0xFF30D158)
+// --- Bento Grid & Modern Dark UI Design Tokens & Components ---
+@Composable
+fun BentoCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = SurfaceCard,
+    borderColor: Color = BorderStrokeColor,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(BentoCornerCard),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .fillMaxWidth()
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(BentoSpacing),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun BentoButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = AccentBlue,
+    textColor: Color = Color.White
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(BentoCornerButton),
+        color = containerColor,
+        modifier = modifier.height(48.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = BentoSpacing)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                color = textColor
+            )
+        }
+    }
+}
+
+@Composable
+fun BentoChip(
+    text: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    selectedColor: Color = AccentCyan,
+    unselectedColor: Color = SurfaceElevated
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(BentoCornerChip),
+        color = if (isSelected) selectedColor else unselectedColor,
+        border = BorderStroke(1.dp, if (isSelected) selectedColor else BorderStrokeColor),
+        modifier = Modifier.height(32.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = BentoHalfSpacing)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
+                color = if (isSelected) Color.Black else TextPrimary
+            )
+        }
+    }
+}
+
+private val IOSBackground = SurfaceBase
+private val IOSCardBackground = SurfaceCard
+private val IOSCardBorder = BorderStrokeColor
+private val IOSBlue = AccentBlue
+private val IOSGreen = Color(0xFF10B981) // Vibrant Emerald Green
 private val IOSRed = Color(0xFFFF453A)
 private val IOSOrange = Color(0xFFFF9F0A)
-private val IOSIndigo = Color(0xFF5E5CE6)
-private val IOSSubText = Color(0xFF8E8E93)
+private val IOSIndigo = AccentSky
+private val IOSSubText = TextSecondary
 
 data class AppInfo(
     val appName: String,
@@ -108,13 +181,9 @@ fun drawableToBitmap(drawable: Drawable): android.graphics.Bitmap {
 }
 
 fun isServiceRunning(context: Context, serviceClass: Class<*>): Boolean {
-    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
-    @Suppress("DEPRECATION")
-    val runningServices = manager.getRunningServices(Integer.MAX_VALUE) ?: return false
-    for (service in runningServices) {
-        if (serviceClass.name == service.service.className) {
-            return true
-        }
+    // getRunningServices has been unreliable since Android O; use the service's own liveness flag
+    if (serviceClass == FloatingOverlayService::class.java) {
+        return FloatingOverlayService.isRunning()
     }
     return false
 }
@@ -900,156 +969,153 @@ fun FloatingAppScreen() {
 
         // iOS App Selection Modal
         if (selectedButtonIndex != null) {
+            var showAppPickerInDialog by remember(selectedButtonIndex) { mutableStateOf(false) }
+            var searchQuery by remember(selectedButtonIndex) { mutableStateOf("") }
+
             AlertDialog(
                 onDismissRequest = { selectedButtonIndex = null },
                 containerColor = IOSCardBackground,
                 shape = RoundedCornerShape(24.dp),
-                title = { Text(Strings.get(context, "select_action"), color = Color.White, fontWeight = FontWeight.Bold) },
+                title = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (showAppPickerInDialog) Strings.get(context, "installed_apps", currentLang) else Strings.get(context, "select_action", currentLang),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (showAppPickerInDialog) {
+                            TextButton(onClick = { showAppPickerInDialog = false }) {
+                                Text("← " + Strings.get(context, "back", currentLang), color = IOSBlue)
+                            }
+                        }
+                    }
+                },
                 text = {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 380.dp),
+                            .heightIn(min = 450.dp, max = 620.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        item {
-                            Text(
-                                text = "기본 제공 기능",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = IOSSubText,
-                                modifier = Modifier.padding(bottom = 4.dp)
-                            )
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(IOSCardBorder)
-                                    .padding(4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            val idx = selectedButtonIndex!!
-                                            AppPrefs.setPackage(context, idx, "ACTION_FLASHLIGHT")
-                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
-                                            selectedButtonIndex = null
-                                            updateServiceButtons(context)
-                                        }
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                        if (!showAppPickerInDialog) {
+                            item {
+                                Surface(
+                                    onClick = { showAppPickerInDialog = true },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = IOSBlue,
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
-                                    Text("💡", style = MaterialTheme.typography.titleLarge)
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(Strings.get(context, "flashlight"), style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
-                                        Text("토글 기능", style = MaterialTheme.typography.bodySmall, color = IOSSubText)
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        Text(
+                                            text = Strings.get(context, "add_app_btn", currentLang),
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White
+                                        )
                                     }
                                 }
-                                Row(
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = Strings.get(context, "basic_functions", currentLang),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = IOSSubText,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            val idx = selectedButtonIndex!!
-                                            AppPrefs.setPackage(context, idx, "ACTION_COUNTER")
-                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
-                                            selectedButtonIndex = null
-                                            updateServiceButtons(context)
-                                        }
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(IOSCardBorder)
+                                        .padding(4.dp)
                                 ) {
-                                    Text("🔢", style = MaterialTheme.typography.titleLarge)
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("개별 카운터", style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
-                                        Text("터치 +1, 더블터치 -1, 꾹 눌러서 리셋", style = MaterialTheme.typography.bodySmall, color = IOSSubText)
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            val idx = selectedButtonIndex!!
-                                            AppPrefs.setPackage(context, idx, "ACTION_STOPWATCH")
-                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
-                                            selectedButtonIndex = null
-                                            updateServiceButtons(context)
-                                        }
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("⏱️", style = MaterialTheme.typography.titleLarge)
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(Strings.get(context, "stopwatch"), style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
-                                        Text("시작/정지, 꾹 눌러 리셋", style = MaterialTheme.typography.bodySmall, color = IOSSubText)
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            val idx = selectedButtonIndex!!
-                                            AppPrefs.setPackage(context, idx, "ACTION_VOLUME")
-                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
-                                            selectedButtonIndex = null
-                                            updateServiceButtons(context)
-                                        }
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("🔊", style = MaterialTheme.typography.titleLarge)
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(Strings.get(context, "volume_control"), style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
-                                        Text(Strings.get(context, "volume_desc"), style = MaterialTheme.typography.bodySmall, color = IOSSubText)
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "설치된 앱 목록",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = IOSSubText,
-                                modifier = Modifier.padding(bottom = 4.dp)
-                            )
-                        }
-
-                        items(installedApps) { app ->
-                            val bitmap = remember(app.icon) { app.icon?.let { drawableToBitmap(it).asImageBitmap() } }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
+                                    ActionRowItem(icon = "💡", title = Strings.get(context, "flashlight", currentLang), desc = Strings.get(context, "flashlight_desc", currentLang)) {
                                         val idx = selectedButtonIndex!!
-                                        AppPrefs.setPackage(context, idx, app.packageName)
+                                        AppPrefs.setPackage(context, idx, "ACTION_FLASHLIGHT")
                                         buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
                                         selectedButtonIndex = null
                                         updateServiceButtons(context)
                                     }
-                                    .padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (bitmap != null) {
-                                    Image(
-                                        bitmap = bitmap,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                    )
-                                } else {
-                                    Box(modifier = Modifier.size(36.dp))
+                                    ActionRowItem(icon = "⚙️", title = Strings.get(context, "system_panel", currentLang), desc = Strings.get(context, "system_panel_desc", currentLang)) {
+                                        val idx = selectedButtonIndex!!
+                                        AppPrefs.setPackage(context, idx, "ACTION_SYSTEM_PANEL")
+                                        buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                        selectedButtonIndex = null
+                                        updateServiceButtons(context)
+                                    }
+                                    ActionRowItem(icon = "🔢", title = Strings.get(context, "counter", currentLang), desc = Strings.get(context, "counter_desc", currentLang)) {
+                                        val idx = selectedButtonIndex!!
+                                        AppPrefs.setPackage(context, idx, "ACTION_COUNTER")
+                                        buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                        selectedButtonIndex = null
+                                        updateServiceButtons(context)
+                                    }
+                                    ActionRowItem(icon = "⏱️", title = Strings.get(context, "stopwatch", currentLang), desc = Strings.get(context, "stopwatch_desc", currentLang)) {
+                                        val idx = selectedButtonIndex!!
+                                        AppPrefs.setPackage(context, idx, "ACTION_STOPWATCH")
+                                        buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                        selectedButtonIndex = null
+                                        updateServiceButtons(context)
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(app.appName, style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.Medium)
+                            }
+                        } else {
+                            item {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = { Text(Strings.get(context, "search_hint", currentLang), color = IOSSubText) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = IOSBlue,
+                                        unfocusedBorderColor = IOSCardBorder,
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White
+                                    )
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+
+                            val filteredApps = installedApps.filter {
+                                it.appName.contains(searchQuery, ignoreCase = true) ||
+                                    it.packageName.contains(searchQuery, ignoreCase = true)
+                            }
+
+                            items(filteredApps) { app ->
+                                val bitmap = remember(app.icon) { app.icon?.let { drawableToBitmap(it).asImageBitmap() } }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            val idx = selectedButtonIndex!!
+                                            AppPrefs.setPackage(context, idx, app.packageName)
+                                            buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                            selectedButtonIndex = null
+                                            updateServiceButtons(context)
+                                        }
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (bitmap != null) {
+                                        Image(
+                                            bitmap = bitmap,
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                        )
+                                    } else {
+                                        Box(modifier = Modifier.size(36.dp))
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(app.appName, style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.Medium)
+                                }
                             }
                         }
                     }
@@ -1062,12 +1128,12 @@ fun FloatingAppScreen() {
                         selectedButtonIndex = null
                         updateServiceButtons(context)
                     }) {
-                        Text("설정 해제", color = IOSRed, fontWeight = FontWeight.Bold)
+                        Text(Strings.get(context, "unset_config", currentLang), color = IOSRed, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { selectedButtonIndex = null }) {
-                        Text(Strings.get(context, "cancel"), color = IOSBlue)
+                        Text(Strings.get(context, "cancel", currentLang), color = IOSBlue)
                     }
                 }
             )
@@ -1154,11 +1220,17 @@ fun ButtonRowItem(
                         }
                     }
                     val typeLabel = when (pkg) {
-                        "ACTION_FLASHLIGHT" -> Strings.get(context, "flashlight")
-                        "ACTION_COUNTER" -> Strings.get(context, "counter")
-                        "ACTION_STOPWATCH" -> Strings.get(context, "stopwatch")
-                        "ACTION_VOLUME" -> Strings.get(context, "volume_control")
-                        else -> if (pkg.isNullOrEmpty()) Strings.get(context, "no_app") else pkg
+                        "ACTION_FLASHLIGHT" -> Strings.get(context, "flashlight", currentLang)
+                        "ACTION_COUNTER" -> Strings.get(context, "counter", currentLang)
+                        "ACTION_STOPWATCH" -> Strings.get(context, "stopwatch", currentLang)
+                        "ACTION_VOLUME" -> Strings.get(context, "volume_control", currentLang)
+                        "ACTION_WIFI" -> Strings.get(context, "wifi_toggle", currentLang)
+                        "ACTION_BLUETOOTH" -> Strings.get(context, "bluetooth_toggle", currentLang)
+                        "ACTION_GPS" -> Strings.get(context, "gps_toggle", currentLang)
+                        "ACTION_RINGER" -> Strings.get(context, "ringer_toggle", currentLang)
+                        "ACTION_DARK_MODE" -> Strings.get(context, "dark_mode_toggle", currentLang)
+                        "ACTION_SYSTEM_PANEL" -> Strings.get(context, "system_panel", currentLang)
+                        else -> if (pkg.isNullOrEmpty()) Strings.get(context, "no_app", currentLang) else pkg
                     }
                     Text(
                         text = typeLabel,
@@ -1316,6 +1388,30 @@ fun ButtonRowItem(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ActionRowItem(
+    icon: String,
+    title: String,
+    desc: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(icon, style = MaterialTheme.typography.titleLarge)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = IOSBlue, fontWeight = FontWeight.Bold)
+            Text(desc, style = MaterialTheme.typography.bodySmall, color = IOSSubText)
         }
     }
 }

@@ -21,6 +21,7 @@ object AppPrefs {
     private const val KEY_SUB_BUTTONS_VISIBLE = "sub_buttons_visible"
     private const val KEY_TRANSPARENT_MODE = "transparent_mode"
     private const val KEY_TRANSPARENCY_ALPHA = "transparency_alpha"
+    private const val KEY_PANEL_ITEM_ORDER = "panel_item_order"
     private const val KEY_MAIN_BUTTON_X = "main_button_x"
     private const val KEY_MAIN_BUTTON_Y = "main_button_y"
     private const val KEY_BUTTON_GROUP = "button_group_"
@@ -395,4 +396,17 @@ object AppPrefs {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         prefs.edit().putLong(KEY_LAST_UPDATE_PROMPT_TIME, timeMillis).apply()
     }
+
+    fun getPanelItemOrder(context: Context): List<String> {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_PANEL_ITEM_ORDER, null) ?: return emptyList()
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun savePanelItemOrder(context: Context, order: List<String>) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PANEL_ITEM_ORDER, order.joinToString(","))
+            .apply()
+    }
+
 }
