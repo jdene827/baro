@@ -385,12 +385,16 @@ fun FloatingAppScreen() {
     val listState = rememberLazyListState()
     var buttonCount by remember { mutableStateOf(AppPrefs.getButtonCount(context)) }
 
+    // 단일 스크롤 화면에서 버튼 카드는 앞쪽 item(권한 안내·시작/중지·바로 홈·카운트 라벨) 뒤에 온다.
+    // 드래그 자동 스크롤이 엉뚱한 item 을 보지 않도록 LazyColumn 인덱스로 환산한다.
+    val buttonsStartIndex = if (hasPermission) 3 else 4
+
     LaunchedEffect(draggedIndex, draggingOffsetY) {
         val current = draggedIndex ?: return@LaunchedEffect
         while (draggedIndex != null) {
             val layoutInfo = listState.layoutInfo
             val viewportHeight = layoutInfo.viewportSize.height
-            val draggedItem = layoutInfo.visibleItemsInfo.find { it.index == current }
+            val draggedItem = layoutInfo.visibleItemsInfo.find { it.index == buttonsStartIndex + current }
 
             if (draggedItem != null && viewportHeight > 0) {
                 val itemTop = draggedItem.offset
