@@ -63,7 +63,6 @@ object Strings {
         "panel_edit" to "편집",
         "panel_edit_title" to "시스템 패널 항목 편집",
         "panel_edit_reset" to "기본값",
-        "panel_edit_reset" to "기본값",
         "add_app_btn" to "📱 설치된 앱에서 선택하기",
         "search_hint" to "🔍 앱 이름 검색...",
         "extend_ad" to "광고보고 연장 (+120시간)",
@@ -127,7 +126,18 @@ object Strings {
         "counter_desc" to "터치 +1, 더블터치 -1, 꾹 눌러서 리셋",
         "stopwatch_desc" to "시작/정지, 꾹 눌러 리셋",
         "flashlight_desc" to "토글 기능",
-        "group_sorted_toast" to "그룹별로 모아서 아이콘이 정렬되었습니다!"
+        "group_sorted_toast" to "그룹별로 모아서 아이콘이 정렬되었습니다!",
+        "backup_title" to "설정 저장",
+        "backup_desc" to "플로팅 버튼·그룹·투명도·아이콘 크기·언어·제어센터 순서를 파일로 저장하고 복원합니다.",
+        "backup_export" to "내보내기",
+        "backup_import" to "불러오기",
+        "backup_export_ok" to "설정 파일을 저장했어요.",
+        "backup_export_fail" to "저장하지 못했어요. 다른 위치를 선택해 주세요.",
+        "backup_import_ok" to "설정을 불러왔어요.",
+        "backup_import_limited" to "이 기기에서 쓸 수 있는 버튼 %1${'$'}d개까지만 불러왔어요. 남은 버튼은 광고로 추가할 수 있어요.",
+        "backup_import_not_baro" to "바로 설정 파일이 아니에요.",
+        "backup_import_newer" to "더 새 버전에서 만든 파일이에요. 앱을 업데이트해 주세요.",
+        "backup_import_fail" to "불러오지 못했어요. 파일을 확인해 주세요."
     )
 
     private val en = mapOf(
@@ -184,7 +194,6 @@ object Strings {
         "pill_auto_brightness" to "Auto",
         "panel_edit" to "Edit",
         "panel_edit_title" to "Edit system panel items",
-        "panel_edit_reset" to "Default",
         "panel_edit_reset" to "Default",
         "add_app_btn" to "📱 Select Installed App",
         "search_hint" to "🔍 Search app name...",
@@ -249,6 +258,17 @@ object Strings {
         "counter_desc" to "Tap +1, Double tap -1, Long press to reset",
         "stopwatch_desc" to "Start/Stop, Long press to reset",
         "flashlight_desc" to "Toggle action",
-        "group_sorted_toast" to "Icons sorted by group!"
+        "group_sorted_toast" to "Icons sorted by group!",
+        "backup_title" to "설정 저장",
+        "backup_desc" to "Save and restore your buttons, groups, transparency, icon size, language and control-center order.",
+        "backup_export" to "Export",
+        "backup_import" to "Import",
+        "backup_export_ok" to "Settings file saved.",
+        "backup_export_fail" to "Could not save. Please choose another location.",
+        "backup_import_ok" to "Settings restored.",
+        "backup_import_limited" to "Only %1${'$'}d buttons could be restored on this device. Extra buttons can be unlocked with ads.",
+        "backup_import_not_baro" to "This is not a BARO settings file.",
+        "backup_import_newer" to "This file was made by a newer version. Please update the app.",
+        "backup_import_fail" to "Could not restore. Please check the file."
     )
 }

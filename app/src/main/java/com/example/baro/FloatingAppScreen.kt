@@ -91,13 +91,13 @@ fun BentoCard(
 @Composable
 fun BentoButton(
     text: String,
-    onClick: () -> Unit,
+    onClick: Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = AccentBlue,
     textColor: Color = Color.White
 ) {
     Surface(
-        onClick = onClick,
+        onClick = { onClick },
         shape = RoundedCornerShape(BentoCornerButton),
         color = containerColor,
         modifier = modifier.height(48.dp)
@@ -455,6 +455,75 @@ fun FloatingAppScreen() {
         )
     }
 
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val success = runCatching {
+                val jsonStr = SettingsBackup.exportJson(context)
+                context.contentResolver.openOutputStream(uri)?.use { os ->
+                    os.write(jsonStr.toByteArray(Charsets.UTF_8))
+                }
+            }.isSuccess
+            if (success) {
+                Toast.makeText(context, Strings.get(context, "backup_export_ok", currentLang), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, Strings.get(context, "backup_export_fail", currentLang), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val raw = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                    val bytes = inputStream.readBytes()
+                    if (bytes.size > 256 * 1024) null else String(bytes, Charsets.UTF_8)
+                }
+            }.getOrNull()
+
+            if (raw == null) {
+                Toast.makeText(context, Strings.get(context, "backup_import_fail", currentLang), Toast.LENGTH_SHORT).show()
+            } else {
+                when (val result = SettingsBackup.importJson(context, raw)) {
+                    is SettingsBackup.ImportResult.Success -> {
+                        currentLang = AppPrefs.getLanguage(context)
+                        buttonCount = AppPrefs.getButtonCount(context)
+                        buttonPackages = List(buttonCount) { AppPrefs.getPackage(context, it) }
+                        buttonEnabledStates = List(buttonCount) { AppPrefs.isEnabled(context, it) }
+                        isPositionLocked = AppPrefs.isPositionLocked(context)
+                        isGroupingOn = AppPrefs.isGroupingEnabled(context)
+                        isSubButtonsVisible = AppPrefs.isSubButtonsVisible(context)
+                        isTransparentMode = AppPrefs.isTransparentMode(context)
+                        transparencyAlpha = AppPrefs.getTransparencyAlpha(context)
+                        refreshTrigger++
+                        updateServiceButtons(context)
+                        if (isServiceRunning(context, FloatingOverlayService::class.java)) {
+                            recheckServiceEntitlements(context)
+                        }
+                        if (result.skippedButtons > 0) {
+                            val msg = String.format(Strings.get(context, "backup_import_limited", currentLang), result.appliedButtons)
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(context, Strings.get(context, "backup_import_ok", currentLang), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    is SettingsBackup.ImportResult.NotBaroFile -> {
+                        Toast.makeText(context, Strings.get(context, "backup_import_not_baro", currentLang), Toast.LENGTH_SHORT).show()
+                    }
+                    is SettingsBackup.ImportResult.UnsupportedVersion -> {
+                        Toast.makeText(context, Strings.get(context, "backup_import_newer", currentLang), Toast.LENGTH_SHORT).show()
+                    }
+                    is SettingsBackup.ImportResult.ReadError -> {
+                        Toast.makeText(context, Strings.get(context, "backup_import_fail", currentLang), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
     var isWatchingAd by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
     var pendingUpdateInfo by remember { mutableStateOf<Pair<com.google.android.play.core.appupdate.AppUpdateInfo, com.google.android.play.core.appupdate.AppUpdateManager>?>(null) }
@@ -719,6 +788,73 @@ fun FloatingAppScreen() {
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = IOSBlue
                     )
+                }
+            }
+
+            // Backup & Restore Card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = IOSCardBackground,
+                border = BorderStroke(1.dp, IOSCardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = Strings.get(context, "backup_title", currentLang),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                    Text(
+                        text = Strings.get(context, "backup_desc", currentLang),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = IOSSubText
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            onClick = {
+                                exportLauncher.launch(SettingsBackup.suggestFileName(currentLang))
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = IOSBlue,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = Strings.get(context, "backup_export", currentLang),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = IOSCardBorder,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = Strings.get(context, "backup_import", currentLang),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
