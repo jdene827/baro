@@ -685,7 +685,7 @@ fun FloatingAppScreen() {
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // iOS Segmented Language Selector Capsule
+            // iOS Segmented Language Selector Capsule (3-way: auto, ko, en)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = IOSCardBackground,
@@ -705,19 +705,34 @@ fun FloatingAppScreen() {
                         modifier = Modifier.padding(start = 8.dp)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("ko" to "🇰🇷 한국어", "en" to "🇺🇸 English").forEach { (code, label) ->
-                            val isSelected = currentLang == code
+                        listOf("auto", "ko", "en").forEach { code ->
+                            val mode = AppPrefs.getLanguageMode(context)
+                            val isSelected = mode == code
+                            val label = when (code) {
+                                "auto" -> {
+                                    if (mode == "auto") {
+                                        val applied = AppPrefs.getLanguage(context)
+                                        if (applied == "ko") Strings.get(context, "language_auto_ko", currentLang)
+                                        else Strings.get(context, "language_auto_en", currentLang)
+                                    } else {
+                                        Strings.get(context, "language_auto", currentLang)
+                                    }
+                                }
+                                "ko" -> "🇰🇷 한국어"
+                                "en" -> "🇺🇸 English"
+                                else -> ""
+                            }
                             Surface(
                                 onClick = {
                                     AppPrefs.setLanguage(context, code)
-                                    currentLang = code
+                                    currentLang = AppPrefs.getLanguage(context)
                                     refreshTrigger++
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isSelected) IOSBlue else IOSCardBorder,
                                 modifier = Modifier.height(32.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,

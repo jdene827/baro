@@ -2,6 +2,7 @@ package com.example.baro
 
 import android.content.Context
 import android.content.pm.PackageInfo
+import java.util.Locale
 
 object AppPrefs {
     private const val PREF_NAME = "floating_app_prefs"
@@ -333,13 +334,23 @@ object AppPrefs {
     }
 
     fun getLanguage(context: Context): String {
+        val mode = getLanguageMode(context)
+        if (mode == "ko" || mode == "en") return mode
+        val deviceLang = Locale.getDefault().language
+        return if (deviceLang.equals("ko", ignoreCase = true)) "ko" else "en"
+    }
+
+    fun getLanguageMode(context: Context): String {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_LANGUAGE, "ko") ?: "ko"
+        return prefs.getString(KEY_LANGUAGE, "auto") ?: "auto"
     }
 
     fun setLanguage(context: Context, lang: String) {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_LANGUAGE, lang).apply()
+        when (lang) {
+            "auto" -> prefs.edit().remove(KEY_LANGUAGE).apply()
+            "ko", "en" -> prefs.edit().putString(KEY_LANGUAGE, lang).apply()
+        }
     }
 
     fun moveButton(context: Context, fromIndex: Int, toIndex: Int) {
