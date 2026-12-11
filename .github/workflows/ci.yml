@@ -25,7 +25,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Debug APK 빌드
-        run: ./gradlew assembleInternalTestDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleInternalTestDebug
 
       - name: Debug APK 업로드
         uses: actions/upload-artifact@v4
@@ -39,6 +41,7 @@ jobs:
           BARO_UPLOAD_STORE_PASSWORD: ${{ secrets.BARO_UPLOAD_STORE_PASSWORD }}
           BARO_UPLOAD_KEY_PASSWORD: ${{ secrets.BARO_UPLOAD_KEY_PASSWORD }}
         run: |
+          chmod +x gradlew
           echo "${{ secrets.BARO_UPLOAD_KEY_BASE64 }}" | base64 -d > app/baro-upload-key.jks
           ./gradlew bundleInternalTestRelease
           rm -f app/baro-upload-key.jks
