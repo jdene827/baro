@@ -165,15 +165,20 @@ private data class PickerAction(
 
 const val BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/8191783887"
 const val REWARDED_AD_UNIT_ID = "ca-app-pub-1638720085697677/7263126854"
+const val EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/7339847542"
 
 private const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/8191783887"
 private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-1638720085697677/7263126854"
+private const val TEST_EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/7339847542"
 
 private val ACTIVE_BANNER_AD_UNIT_ID =
     if (BuildConfig.USE_TEST_ADS) TEST_BANNER_AD_UNIT_ID else BANNER_AD_UNIT_ID
 
 private val ACTIVE_REWARDED_AD_UNIT_ID =
     if (BuildConfig.USE_TEST_ADS) TEST_REWARDED_AD_UNIT_ID else REWARDED_AD_UNIT_ID
+
+private val ACTIVE_EXIT_BANNER_AD_UNIT_ID =
+    if (BuildConfig.USE_TEST_ADS) TEST_EXIT_BANNER_AD_UNIT_ID else EXIT_BANNER_AD_UNIT_ID
 
 fun drawableToBitmap(drawable: Drawable): android.graphics.Bitmap {
     if (drawable is android.graphics.drawable.BitmapDrawable) {
@@ -315,6 +320,22 @@ fun GoogleAdBanner(position: String) {
         onDispose { adView.destroy() }
     }
     AndroidView(factory = { adView }, modifier = Modifier.fillMaxWidth().wrapContentHeight())
+}
+
+@Composable
+fun ExitBannerAd() {
+    val context = LocalContext.current
+    val adView = remember {
+        AdView(context).apply {
+            adUnitId = ACTIVE_EXIT_BANNER_AD_UNIT_ID
+            setAdSize(AdSize.MEDIUM_RECTANGLE)
+        }
+    }
+    DisposableEffect(adView) {
+        adView.loadAd(AdRequest.Builder().build())
+        onDispose { adView.destroy() }
+    }
+    AndroidView(factory = { adView }, modifier = Modifier.size(300.dp, 250.dp))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -549,28 +570,76 @@ fun FloatingAppScreen() {
     }
 
     if (showExitDialog) {
-        AlertDialog(
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = { showExitDialog = false },
-            containerColor = IOSCardBackground,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text(Strings.get(context, "exit_title", currentLang), color = Color.White, fontWeight = FontWeight.Bold) },
-            text = { Text(Strings.get(context, "exit_msg", currentLang), color = IOSSubText) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showExitDialog = false
-                    val serviceIntent = Intent(context, FloatingOverlayService::class.java)
-                    context.stopService(serviceIntent)
-                    (context as? Activity)?.finish()
-                }) {
-                    Text(Strings.get(context, "exit_btn", currentLang), color = IOSRed, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showExitDialog = false }) {
-                    Text(Strings.get(context, "cancel", currentLang), color = IOSBlue)
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = IOSCardBackground,
+                border = BorderStroke(1.dp, IOSCardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Text(
+                        text = Strings.get(context, "exit_title", currentLang),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = Strings.get(context, "exit_msg", currentLang),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = IOSSubText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(250.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ExitBannerAd()
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showExitDialog = false }) {
+                            Text(
+                                text = Strings.get(context, "cancel", currentLang),
+                                color = IOSBlue,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TextButton(onClick = {
+                            showExitDialog = false
+                            (context as? Activity)?.finish()
+                        }) {
+                            Text(
+                                text = Strings.get(context, "exit_btn", currentLang),
+                                color = IOSRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 
     var isAppsLoading by remember { mutableStateOf(true) }
