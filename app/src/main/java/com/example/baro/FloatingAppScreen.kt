@@ -600,7 +600,7 @@ fun FloatingAppScreen() {
                         text = Strings.get(context, "exit_msg", currentLang),
                         style = MaterialTheme.typography.bodyMedium,
                         color = IOSSubText,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -628,6 +628,8 @@ fun FloatingAppScreen() {
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(onClick = {
                             showExitDialog = false
+                            val serviceIntent = Intent(context, FloatingOverlayService::class.java)
+                            context.stopService(serviceIntent)
                             (context as? Activity)?.finish()
                         }) {
                             Text(
