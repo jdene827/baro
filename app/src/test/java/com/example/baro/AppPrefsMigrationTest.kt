@@ -89,6 +89,59 @@ class AppPrefsMigrationTest {
         assertEquals(140, legacy.values["button_size"])
     }
 
+    @Test
+    fun markerCommitFailureKeepsSourceAndRetryOnlyCleansIt() {
+        val legacy = FakePreferences(
+            mapOf(
+                "button_count" to (6 as Any)
+            )
+        )
+        val rewards = FakePreferences(failCommitAt = 2)
+
+        AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
+
+        assertEquals(6, rewards.values["rewarded_button_count"])
+        assertEquals(6, legacy.values["button_count"])
+
+        rewards.failCommitAt = null
+        AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
+
+        assertEquals(6, rewards.values["rewarded_button_count"])
+        assertFalse(legacy.values.containsKey("button_count"))
+    }
+
+    @Test
+    fun completedMigrationDoesNotImportLegacyValuesAgain() {
+        val legacy = FakePreferences(
+            mapOf(
+                "button_count" to (8 as Any)
+            )
+        )
+        val rewards = FakePreferences(
+            mapOf(
+                "rewarded_button_count" to 4,
+                "reward_state_migrated" to true
+            )
+        )
+
+        AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
+
+        assertEquals(4, rewards.values["rewarded_button_count"])
+        assertFalse(legacy.values.containsKey("button_count"))
+    }
+
+    @Test
+    fun existingUpgradeKeepsLegacyButtonCount() {
+        val legacy = FakePreferences(mapOf("button_count" to (7 as Any)))
+        val rewards = FakePreferences()
+
+        AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
+
+        assertEquals(7, rewards.values["rewarded_button_count"])
+        assertEquals(true, rewards.values["reward_state_migrated"])
+        assertFalse(legacy.values.containsKey("button_count"))
+    }
+
     private class FakePreferences(
         initialValues: Map<String, Any> = emptyMap(),
         var failCommitAt: Int? = null

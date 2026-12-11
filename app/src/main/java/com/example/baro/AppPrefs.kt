@@ -99,7 +99,11 @@ object AppPrefs {
         legacyPrefs: SharedPreferences,
         isExistingInstallUpgrade: Boolean?
     ) {
-        if (rewardPrefs.getBoolean(KEY_REWARD_STATE_MIGRATED, false)) return
+        if (rewardPrefs.getBoolean(KEY_REWARD_STATE_MIGRATED, false)) {
+            // 이미 이전을 마쳤어도 레거시 잔여 키는 정리해 둔다(만료 키는 더 이상 쓰지 않는다).
+            clearLegacyRewardState(legacyPrefs)
+            return
+        }
 
         if (isExistingInstallUpgrade == null) return
 
