@@ -669,6 +669,7 @@ fun FloatingAppScreen() {
                 .fillMaxSize()
                 .background(IOSBackground)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (!hasPermission) {
@@ -1749,7 +1750,7 @@ fun ButtonRowItem(
                 }
 
                 Switch(
-                    checked = isisEnabled,
+                    checked = isEnabled,
                     onCheckedChange = onToggleEnabled,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
