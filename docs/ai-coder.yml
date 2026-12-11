@@ -1,0 +1,69 @@
+# AI Coder (Gemini) — jdene827/baro
+#
+# ※ 이 파일은 그대로 `.github/workflows/ai-coder.yml` 에 저장해야 동작합니다.
+#   (Pickle의 GitHub 연결은 Workflows 쓰기 권한이 없어 `docs/`에만 올려 둡니다.)
+#
+# 준비(저장소 Settings):
+#   1) Settings → Secrets and variables → Actions → New repository secret
+#      이름: GEMINI_API_KEY / 값: https://aistudio.google.com/apikey 에서 복사한 무료 키
+#   2) Settings → Actions → General → Workflow permissions
+#      → "Read and write permissions" 선택
+#      → "Allow GitHub Actions to create and approve pull requests" 체크 (PR 생성에 필요)
+#
+# 쓰는 법:
+#   - 이슈에 `ai-code` 라벨을 붙이면 실행됩니다.
+#   - 또는 이슈에 `/ai` 로 시작하는 댓글을 달면 실행됩니다.
+#   - 또는 Actions → "AI Coder (Gemini)" → Run workflow 에 이슈 번호를 넣어 실행합니다.
+#   결과: `ai/issue-<번호>` 브랜치에 커밋 + PR(Closes #번호) + 이슈 댓글 + `Baro CI` 빌드.
+
+name: AI Coder (Gemini)
+
+on:
+  issues:
+    types: [opened, labeled]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "AI Coder를 실행할 이슈 번호 (예: 3)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: ai-coder-${{ github.event.issue.number || inputs.issue_number }}
+  cancel-in-progress: true
+
+jobs:
+  ai-code:
+    if: |
+      (github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'ai-code')) ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request && startsWith(github.event.comment.body, '/ai')) ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Python 확인
+        run: python3 --version
+
+      - name: Gemini 코드 수정 · 커밋 · PR 생성
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELS: "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite"
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: python3 scripts/ai_coder.py
