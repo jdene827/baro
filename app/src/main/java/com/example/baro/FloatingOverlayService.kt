@@ -4,10 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
@@ -66,19 +64,9 @@ class FloatingOverlayService : Service() {
     private val popupDismissHandler = Handler(Looper.getMainLooper())
     private val popupDismissRunnable = Runnable { dismissPopupMenu() }
 
-
-    private val expirationHandler = Handler(Looper.getMainLooper())
-    private val expirationRecheck = Runnable { recheckExpiredRewardButtons() }
-    private var clockChangeReceiverRegistered = false
-    private val clockChangeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            recheckExpiredRewardButtons()
-        }
-    }
-
     class AlignmentGuideView(context: Context) : View(context) {
         private val paint = Paint().apply {
-            color = "#38BDF8".toColorInt() // Bright Sky Blue
+            color = "#38BDF8".toColorInt()
             strokeWidth = 3f
             style = Paint.Style.STROKE
             pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
@@ -123,7 +111,6 @@ class FloatingOverlayService : Service() {
         const val ACTION_UPDATE_SIZE = "com.example.baro.ACTION_UPDATE_SIZE"
         const val ACTION_UPDATE_BUTTONS = "com.example.baro.ACTION_UPDATE_BUTTONS"
         const val ACTION_UPDATE_SETTINGS = "com.example.baro.ACTION_UPDATE_SETTINGS"
-        const val ACTION_RECHECK_EXPIRATIONS = "com.example.baro.ACTION_RECHECK_EXPIRATIONS"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -133,19 +120,6 @@ class FloatingOverlayService : Service() {
         instance = this
         startForegroundService()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val clockChangeFilter = IntentFilter().apply {
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-            addAction(Intent.ACTION_DATE_CHANGED)
-            addAction(Intent.ACTION_SCREEN_ON)
-        }
-        ContextCompat.registerReceiver(
-            this,
-            clockChangeReceiver,
-            clockChangeFilter,
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-        clockChangeReceiverRegistered = true
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
             return
@@ -191,7 +165,6 @@ class FloatingOverlayService : Service() {
         when (intent?.action) {
             ACTION_UPDATE_SIZE -> updateAllButtonSizes()
             ACTION_UPDATE_BUTTONS, ACTION_UPDATE_SETTINGS -> recreateFloatingButtons()
-            ACTION_RECHECK_EXPIRATIONS -> recheckExpiredRewardButtons()
         }
         return START_STICKY
     }
@@ -234,10 +207,10 @@ class FloatingOverlayService : Service() {
 
     private fun getBorderColorForGroup(groupId: Int): Int {
         return when (groupId) {
-            1 -> "#EF4444".toColorInt() // Red for Group 1 (including BARO main icon)
-            2 -> "#FFD700".toColorInt() // Yellow for Group 2
-            3 -> "#3B82F6".toColorInt() // Blue for Group 3
-            else -> "#EF4444".toColorInt() // Default Red
+            1 -> "#EF4444".toColorInt()
+            2 -> "#FFD700".toColorInt()
+            3 -> "#3B82F6".toColorInt()
+            else -> "#EF4444".toColorInt()
         }
     }
 
@@ -273,7 +246,6 @@ class FloatingOverlayService : Service() {
             val oTop = op.y.toFloat()
             val oBottom = op.y.toFloat() + buttonSize
 
-            // Check X alignment (Center, Left, Right)
             if (abs(myCenterX - oCenterX) <= snapThreshold) {
                 params.x = (oCenterX - buttonSize / 2f).toInt()
                 xGuides.add(oCenterX)
@@ -285,7 +257,6 @@ class FloatingOverlayService : Service() {
                 xGuides.add(oRight)
             }
 
-            // Check Y alignment (Center, Top, Bottom)
             if (abs(myCenterY - oCenterY) <= snapThreshold) {
                 params.y = (oCenterY - buttonSize / 2f).toInt()
                 yGuides.add(oCenterY)
@@ -618,7 +589,7 @@ class FloatingOverlayService : Service() {
         var initialY = 0
         val initialPositions = mutableMapOf<View, Pair<Int, Int>>()
 
-        @Suppress("ClickableViewAccessibility") // drag-only handler; clicks go through setOnClickListener below
+        @Suppress("ClickableViewAccessibility")
         container.setOnTouchListener { v, event ->
             val params = v.layoutParams as WindowManager.LayoutParams
             val currentButtonSize = AppPrefs.getSize(this)
@@ -770,7 +741,6 @@ class FloatingOverlayService : Service() {
         systemPanelDismissHandler.postDelayed(systemPanelDismissRunnable, 5000)
     }
 
-
     private fun getPanelItemOrder(): List<String> {
         val default = listOf("wifi", "bluetooth", "data", "gps", "ringer", "dark", "volume", "brightness")
         val saved = AppPrefs.getPanelItemOrder(this)
@@ -784,7 +754,7 @@ class FloatingOverlayService : Service() {
         AppPrefs.savePanelItemOrder(this, order)
     }
 
-private fun wifiStateOn(): Boolean? = runCatching {
+    private fun wifiStateOn(): Boolean? = runCatching {
         val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
         val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
         if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
@@ -814,7 +784,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
         BluetoothAdapter.getDefaultAdapter()?.isEnabled
     }.getOrNull()
 
-    @Suppress("DEPRECATION") // allNetworks: no public non-deprecated API for cellular-on state from a normal app
+    @Suppress("DEPRECATION")
     private fun mobileDataStateOn(): Boolean? = runCatching {
         val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
         cm?.allNetworks?.any { n ->
@@ -866,7 +836,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 setColor(0xF40F172A.toInt())
             }
             setPadding(20, 16, 20, 16)
-            @Suppress("ClickableViewAccessibility") // touch-anywhere resets dismiss timer; no click semantics
+            @Suppress("ClickableViewAccessibility")
             setOnTouchListener { _, _ ->
                 resetSystemPanelDismissTimer()
                 false
@@ -1184,7 +1154,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 }
             }
             val valueText = TextView(this).apply {
-                @Suppress("SetTextI18n") // percent label: dynamic numeric, not translatable prose
+                @Suppress("SetTextI18n")
                 text = "${(initVal * 100) / maxVal.coerceAtLeast(1)}%"
                 setTextColor(Color.WHITE)
                 textSize = 10.5f
@@ -1251,7 +1221,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                         if (fromUser) {
                             resetSystemPanelDismissTimer()
                             onUserChange(value)
-                            @Suppress("SetTextI18n") // percent label: dynamic numeric, not translatable prose
+                            @Suppress("SetTextI18n")
                             valueText.text = "${(value * 100) / maxVal.coerceAtLeast(1)}%"
                             refreshPill()
                         }
@@ -1259,7 +1229,6 @@ private fun wifiStateOn(): Boolean? = runCatching {
                     override fun onStartTrackingTouch(sb: SeekBar?) {
                         resetSystemPanelDismissTimer()
                     }
-
                     override fun onStopTrackingTouch(sb: SeekBar?) {
                         resetSystemPanelDismissTimer()
                     }
@@ -1284,108 +1253,107 @@ private fun wifiStateOn(): Boolean? = runCatching {
             if (id == "volume") {
                 flushGrid()
                 rootLayout.addView(
-                makeSliderRow(
-                    labelText = Strings.get(this@FloatingOverlayService, "pill_muted", lang),
-                    pillIdleText = Strings.get(this@FloatingOverlayService, "pill_volume", lang),
-                    maxVal = audioManagerForPanel.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
-                    initVal = audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC),
-                    accent = 0xFF2563EB.toInt(),
-                    enabled = true,
-                    onUserChange = { value ->
-                        if (value > 0) lastNonZeroVolume = value
-                        runCatching {
-                            @Suppress("BooleanParameter") // AudioManager is Java; named args not available
-                            audioManagerForPanel.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
-                        }
-                    },
-                    onClickDisabled = null,
-                    labelActive = {
-                        audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
-                    },
-                    labelActiveColor = 0xFFEF4444.toInt(),
-                    onLabelClick = {
-                        val cur = audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC)
-                        if (cur > 0) {
-                            lastNonZeroVolume = cur
+                    makeSliderRow(
+                        labelText = Strings.get(this@FloatingOverlayService, "pill_muted", lang),
+                        pillIdleText = Strings.get(this@FloatingOverlayService, "pill_volume", lang),
+                        maxVal = audioManagerForPanel.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
+                        initVal = audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC),
+                        accent = 0xFF2563EB.toInt(),
+                        enabled = true,
+                        onUserChange = { value ->
+                            if (value > 0) lastNonZeroVolume = value
                             runCatching {
-                                audioManagerForPanel.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0) // flags: none
+                                audioManagerForPanel.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
                             }
-                            showToast(Strings.get(this@FloatingOverlayService, "muted_toast", lang))
-                        } else {
-                            val restore = if (lastNonZeroVolume > 0) lastNonZeroVolume else (audioManagerForPanel.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 2).coerceAtLeast(1)
-                            runCatching {
-                                audioManagerForPanel.setStreamVolume(AudioManager.STREAM_MUSIC, restore, 0) // flags: none
+                        },
+                        onClickDisabled = null,
+                        labelActive = {
+                            audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+                        },
+                        labelActiveColor = 0xFFEF4444.toInt(),
+                        onLabelClick = {
+                            val cur = audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            if (cur > 0) {
+                                lastNonZeroVolume = cur
+                                runCatching {
+                                    audioManagerForPanel.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+                                }
+                                showToast(Strings.get(this@FloatingOverlayService, "muted_toast", lang))
+                            } else {
+                                val restore = if (lastNonZeroVolume > 0) lastNonZeroVolume else (audioManagerForPanel.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 2).coerceAtLeast(1)
+                                runCatching {
+                                    audioManagerForPanel.setStreamVolume(AudioManager.STREAM_MUSIC, restore, 0)
+                                }
+                                showToast(Strings.get(this@FloatingOverlayService, "unmuted_toast", lang))
                             }
-                            showToast(Strings.get(this@FloatingOverlayService, "unmuted_toast", lang))
-                        }
-                        dismissSystemPanelPopup()
-                        showSystemPanelPopup(anchorView)
-                    },
-                ),
+                            dismissSystemPanelPopup()
+                            showSystemPanelPopup(anchorView)
+                        },
+                    ),
                 )
             } else if (id == "brightness") {
                 flushGrid()
-            val canWriteSettings = Settings.System.canWrite(this)
-            val brightnessInit = runCatching {
-                Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
-            }.getOrDefault(128)
-            rootLayout.addView(
-                makeSliderRow(
-                    labelText = Strings.get(this@FloatingOverlayService, "pill_auto_brightness", lang),
-                    pillIdleText = Strings.get(this@FloatingOverlayService, "pill_brightness", lang),
-                    maxVal = 255,
-                    initVal = brightnessInit,
-                    accent = 0xFFF59E0B.toInt(),
-                    enabled = canWriteSettings,
-                    onUserChange = { value ->
-                        runCatching {
-                            Settings.System.putInt(
-                                contentResolver,
-                                Settings.System.SCREEN_BRIGHTNESS_MODE,
-                                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
-                            )
-                            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)
-                        }
-                    },
-                    onClickDisabled = if (canWriteSettings) null else {
-                        {
-                            val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:$packageName".toUri()).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            runCatching { startActivity(intent) }.onFailure {
-                                startActivity(
-                                    Intent(Settings.ACTION_DISPLAY_SETTINGS).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    },
+                val canWriteSettings = Settings.System.canWrite(this)
+                val brightnessInit = runCatching {
+                    Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                }.getOrDefault(128)
+                rootLayout.addView(
+                    makeSliderRow(
+                        labelText = Strings.get(this@FloatingOverlayService, "pill_auto_brightness", lang),
+                        pillIdleText = Strings.get(this@FloatingOverlayService, "pill_brightness", lang),
+                        maxVal = 255,
+                        initVal = brightnessInit,
+                        accent = 0xFFF59E0B.toInt(),
+                        enabled = canWriteSettings,
+                        onUserChange = { value ->
+                            runCatching {
+                                Settings.System.putInt(
+                                    contentResolver,
+                                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
                                 )
+                                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)
+                            }
+                        },
+                        onClickDisabled = if (canWriteSettings) null else {
+                            {
+                                val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:$packageName".toUri()).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { startActivity(intent) }.onFailure {
+                                    startActivity(
+                                        Intent(Settings.ACTION_DISPLAY_SETTINGS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        },
+                                    )
+                                }
+                                dismissSystemPanelPopup()
+                            }
+                        },
+                        labelActive = {
+                            runCatching {
+                                Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                            }.getOrDefault(false)
+                        },
+                        onLabelClick = {
+                            val autoOn = runCatching {
+                                Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                            }.getOrDefault(false)
+                            runCatching {
+                                Settings.System.putInt(
+                                    contentResolver,
+                                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                                    if (autoOn) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                                    else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
+                                )
+                                showToast(Strings.get(this@FloatingOverlayService, if (autoOn) "manual_brightness_toast" else "auto_brightness_toast", lang))
+                            }.onFailure {
+                                showToast(if (lang == "en") "Permission required" else "시스템 설정 권한이 필요합니다.")
                             }
                             dismissSystemPanelPopup()
-                        }
-                    },
-                    labelActive = {
-                        runCatching {
-                            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-                        }.getOrDefault(false)
-                    },
-                    onLabelClick = {
-                        val autoOn = runCatching {
-                            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-                        }.getOrDefault(false)
-                        runCatching {
-                            Settings.System.putInt(
-                                contentResolver,
-                                Settings.System.SCREEN_BRIGHTNESS_MODE,
-                                if (autoOn) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
-                                else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
-                            )
-                            showToast(Strings.get(this@FloatingOverlayService, if (autoOn) "manual_brightness_toast" else "auto_brightness_toast", lang))
-                        }.onFailure {
-                            showToast(if (lang == "en") "Permission required" else "시스템 설정 권한이 필요합니다.")
-                        }
-                        dismissSystemPanelPopup()
-                        showSystemPanelPopup(anchorView)
-                    },
-                ),
+                            showSystemPanelPopup(anchorView)
+                        },
+                    ),
                 )
             } else {
                 if (lastGrid == null) {
@@ -1435,7 +1403,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 x = 0
                 y = 0
             }
-            @Suppress("ClickableViewAccessibility") // outside-tap dismiss; no click semantics needed
+            @Suppress("ClickableViewAccessibility")
             setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_DOWN) {
                     val location = intArrayOf(0, 0)
@@ -1474,8 +1442,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
         isSystemPanelShowingFlag = true
         try {
             windowManager.addView(fullScreenContainer, fullScreenContainer.layoutParams)
-        } catch (_: Throwable) {
-        }
+        } catch (_: Throwable) {}
         resetSystemPanelDismissTimer()
     }
 
@@ -1542,7 +1509,6 @@ private fun wifiStateOn(): Boolean? = runCatching {
         val density = resources.displayMetrics.density
         val mainParams = mainButtonView?.layoutParams as? WindowManager.LayoutParams ?: return
         val (screenWidth, screenHeight) = getScreenSize()
-        // 타일 5개를 가로 한 줄로 놓기 위해 팝업 폭을 340dp로 넓히되, 화면 밖으로 나가지 않게 제한한다
         val popupWidth = minOf(
             (340 * density).toInt(),
             (screenWidth - (24 * density).toInt()).coerceAtLeast((280 * density).toInt()),
@@ -1561,7 +1527,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 setColor(0xF40F172A.toInt())
             }
             setPadding(20, 16, 20, 16)
-            @Suppress("ClickableViewAccessibility") // touch-anywhere resets dismiss timer; no click semantics
+            @Suppress("ClickableViewAccessibility")
             setOnTouchListener { _, _ ->
                 popupDismissHandler.removeCallbacks(popupDismissRunnable)
                 popupDismissHandler.postDelayed(popupDismissRunnable, 5000)
@@ -1628,7 +1594,6 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 iconRes = R.drawable.ic_menu_align,
                 label = Strings.get(this, "align_short", lang),
                 onColor = "#5E5CE6".toColorInt(),
-                // 정렬은 켜고 끄는 상태가 없는 동작 버튼이지만, 요청대로 항상 불 켜진 색으로 보여 준다
                 isOn = { true },
                 onTap = {
                     alignAllIcons()
@@ -1641,7 +1606,6 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 iconRes = R.drawable.ic_menu_home,
                 label = Strings.get(this, "app_short", lang),
                 onColor = "#FF9F0A".toColorInt(),
-                // 바로 홈(앱) 이동도 상태가 없는 동작 버튼이지만, 요청대로 항상 불 켜진 색으로 보여 준다
                 isOn = { true },
                 onTap = {
                     val launchIntent = Intent(this, MainActivity::class.java).apply {
@@ -1652,9 +1616,8 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 },
                 onLongPress = {},
             ),
-        )
+        );
 
-        // 5개 타일을 가로 1열로 균등 배치 (weight 1f)
         val tileRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1682,7 +1645,6 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 maxLines = 1
                 setPadding((1 * density).toInt(), (5 * density).toInt(), (1 * density).toInt(), 0)
             }
-            // 팝업 폭·글꼴 크기 설정과 한글/영문 라벨 길이에 따라 잘리지 않도록 8~10sp 사이에서 자동 축소
             TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
                 labelView, 8, 10, 1, TypedValue.COMPLEX_UNIT_SP,
             )
@@ -1727,7 +1689,6 @@ private fun wifiStateOn(): Boolean? = runCatching {
 
         val labelWidth = (78 * density).toInt()
 
-        // Transparency Slider
         val currentAlpha = AppPrefs.getTransparencyAlpha(this@FloatingOverlayService)
         val isTransparent = currentAlpha < 1.0f
         if (isTransparent) {
@@ -1748,7 +1709,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
         }
 
         val tvTransValue = TextView(this).apply {
-            @Suppress("SetTextI18n") // percent readout: dynamic numeric, not translatable prose
+            @Suppress("SetTextI18n")
             text = "$currentPercent%"
             setTextColor(Color.WHITE)
             textSize = 10.5f
@@ -1817,7 +1778,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                     }
                     seekBar.isEnabled = false
                     seekBar.alpha = 0.4f
-                    @Suppress("SetTextI18n") // fixed 100% readout: locale-neutral
+                    @Suppress("SetTextI18n")
                     tvTransValue.text = "100%"
                 } else {
                     val restoreAlpha = lastNonTransparentAlpha.coerceIn(0.1f, 0.9f)
@@ -1831,7 +1792,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                     seekBar.isEnabled = true
                     seekBar.alpha = 1.0f
                     seekBar.progress = restorePercent
-                    @Suppress("SetTextI18n") // percent readout: dynamic numeric, not translatable prose
+                    @Suppress("SetTextI18n")
                     tvTransValue.text = "$restorePercent%"
                 }
                 applyTransparency()
@@ -1851,7 +1812,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                     sb?.progress = clamped
                 }
 
-                @Suppress("SetTextI18n") // percent readout: dynamic numeric, not translatable prose
+                @Suppress("SetTextI18n")
                 tvTransValue.text = "$clamped%"
                 val newAlpha = clamped / 100f
                 lastNonTransparentAlpha = newAlpha
@@ -1872,7 +1833,6 @@ private fun wifiStateOn(): Boolean? = runCatching {
         sliderRow.addView(tvTransValue)
         rootLayout.addView(sliderRow)
 
-        // Button Size Slider
         val currentSize = AppPrefs.getSize(this@FloatingOverlayService)
         val sizeSliderRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1911,7 +1871,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
         }
 
         val tvSizeValue = TextView(this).apply {
-            @Suppress("SetTextI18n") // px readout: dynamic numeric, not translatable prose
+            @Suppress("SetTextI18n")
             text = "${currentSize}px"
             setTextColor(Color.WHITE)
             textSize = 10.5f
@@ -1948,7 +1908,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
 
                     val newSize = (100 + (progressVal / 100f) * 100f).toInt().coerceIn(100, 200)
                     val snapped = ((newSize / 20f).roundToLong() * 20).coerceIn(100L, 200L).toInt()
-                    @Suppress("SetTextI18n") // px readout: dynamic numeric, not translatable prose
+                    @Suppress("SetTextI18n")
                     tvSizeValue.text = "${snapped}px"
                     AppPrefs.setSize(this@FloatingOverlayService, snapped)
                     updateAllButtonSizes()
@@ -1997,7 +1957,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 x = 0
                 y = 0
             }
-            @Suppress("ClickableViewAccessibility") // outside-tap dismiss; no click semantics needed
+            @Suppress("ClickableViewAccessibility")
             setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_DOWN) {
                     val location = intArrayOf(0, 0)
@@ -2058,17 +2018,11 @@ private fun wifiStateOn(): Boolean? = runCatching {
     private fun createFloatingButtons() {
         val buttonSize = AppPrefs.getSize(this)
         val buttonCount = AppPrefs.getButtonCount(this)
-        val now = System.currentTimeMillis()
 
         createMainFloatingButton(buttonSize)
 
         for (i in 0 until buttonCount) {
             if (!AppPrefs.isEnabled(this, i)) continue
-
-            if (i >= 10) {
-                val expiration = AppPrefs.getButtonExpiration(this, i)
-                if (!AppPrefs.isTimeEntitlementActive(expiration, now)) continue
-            }
 
             val (defaultX, defaultY) = Pair(100, 100 + (i + 1) * (buttonSize + 10))
             val (savedX, savedY) = AppPrefs.getPosition(this, i, defaultX, defaultY)
@@ -2122,9 +2076,9 @@ private fun wifiStateOn(): Boolean? = runCatching {
                     "ACTION_FLASHLIGHT" -> {
                         setImageResource(R.drawable.ic_flashlight)
                         if (FlashlightHelper.isTorchOn) {
-                            setColorFilter("#FFD700".toColorInt()) // Yellow light ON
+                            setColorFilter("#FFD700".toColorInt())
                         } else {
-                            setColorFilter("#94A3B8".toColorInt()) // Gray light OFF
+                            setColorFilter("#94A3B8".toColorInt())
                         }
                     }
                     "ACTION_COUNTER" -> setImageDrawable(null)
@@ -2190,23 +2144,23 @@ private fun wifiStateOn(): Boolean? = runCatching {
 
             when (pkg) {
                 "ACTION_COUNTER" -> {
-                textView.visibility = View.VISIBLE
-                val currentCount = AppPrefs.getCounter(this, i)
-                textView.text = currentCount.toString()
+                    textView.visibility = View.VISIBLE
+                    val currentCount = AppPrefs.getCounter(this, i)
+                    textView.text = currentCount.toString()
                 }
                 "ACTION_STOPWATCH" -> {
-                textView.visibility = View.VISIBLE
-                @Suppress("SetTextI18n") // stopwatch digits are locale-neutral
-                textView.text = "00:00"
+                    textView.visibility = View.VISIBLE
+                    @Suppress("SetTextI18n")
+                    textView.text = "00:00"
                 }
                 "ACTION_VOLUME" -> {
-                textView.visibility = View.VISIBLE
-                val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                val volPercent = (curVol * 100) / maxVol
-                @Suppress("SetTextI18n") // percent badge: dynamic numeric, not translatable prose
-                textView.text = "$volPercent%"
+                    textView.visibility = View.VISIBLE
+                    val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                    val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    val volPercent = (curVol * 100) / maxVol
+                    @Suppress("SetTextI18n")
+                    textView.text = "$volPercent%"
                 }
             }
 
@@ -2237,7 +2191,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 hasLongPressed = true
                 if (pkg == "ACTION_COUNTER") {
                     AppPrefs.setCounter(this, i, 0)
-                    @Suppress("SetTextI18n") // counter zero digit: locale-neutral
+                    @Suppress("SetTextI18n")
                     textView.text = "0"
                     BaroAnalytics.logCounterUse(this, "reset", 0)
                     showToast("카운터 리셋 완료!")
@@ -2245,14 +2199,14 @@ private fun wifiStateOn(): Boolean? = runCatching {
                     isTimerRunning = false
                     handler.removeCallbacks(timerRunnable)
                     timerSeconds = 0
-                    @Suppress("SetTextI18n") // stopwatch digits are locale-neutral
+                    @Suppress("SetTextI18n")
                     textView.text = "00:00"
                     BaroAnalytics.logStopwatchUse(this, "reset")
                     showToast("타이머 리셋 완료!")
                 }
             }
 
-            @Suppress("ClickableViewAccessibility") // drag-only handler; clicks go through setOnClickListener above
+            @Suppress("ClickableViewAccessibility")
             container.setOnTouchListener { v, event ->
                 val params = v.layoutParams as WindowManager.LayoutParams
                 val currentButtonSize = AppPrefs.getSize(this)
@@ -2484,48 +2438,6 @@ private fun wifiStateOn(): Boolean? = runCatching {
         resolveAllOverlaps(forcedButtonSize = buttonSize)
         applySubButtonsVisibility()
         applyTransparency()
-        scheduleNextExpirationCheck()
-    }
-
-    private fun scheduleNextExpirationCheck() {
-        expirationHandler.removeCallbacks(expirationRecheck)
-
-        val now = System.currentTimeMillis()
-        val buttonCount = AppPrefs.getButtonCount(this)
-        val nextExpiration = (10 until buttonCount)
-            .map { AppPrefs.getButtonExpiration(this, it) }
-            .filter { AppPrefs.isTimeEntitlementActive(it, now) }
-            .minOrNull()
-            ?: return
-
-        expirationHandler.postDelayed(expirationRecheck, (nextExpiration - now).coerceAtLeast(1L))
-    }
-
-    private fun recheckExpiredRewardButtons() {
-        val now = System.currentTimeMillis()
-        val buttonCount = AppPrefs.getButtonCount(this)
-        val hasNewlyEligibleButton = (10 until buttonCount).any { index ->
-            AppPrefs.isEnabled(this, index) &&
-                AppPrefs.isTimeEntitlementActive(AppPrefs.getButtonExpiration(this, index), now) &&
-                floatingViews.none { it.tag == index }
-        }
-        if (hasNewlyEligibleButton) {
-            recreateFloatingButtons()
-            return
-        }
-
-        val iterator = floatingViews.iterator()
-        while (iterator.hasNext()) {
-            val view = iterator.next()
-            val index = view.tag as? Int ?: continue
-            if (index >= 10 && !AppPrefs.isTimeEntitlementActive(AppPrefs.getButtonExpiration(this, index), now)) {
-                try {
-                    windowManager.removeView(view)
-                } catch (_: Exception) {}
-                iterator.remove()
-            }
-        }
-        scheduleNextExpirationCheck()
     }
 
     private fun updateAllButtonSizes() {
@@ -2607,12 +2519,7 @@ private fun wifiStateOn(): Boolean? = runCatching {
     override fun onDestroy() {
         if (instance === this) instance = null
         popupDismissHandler.removeCallbacks(popupDismissRunnable)
-        expirationHandler.removeCallbacks(expirationRecheck)
         systemPanelDismissHandler.removeCallbacks(systemPanelDismissRunnable)
-        if (clockChangeReceiverRegistered) {
-            unregisterReceiver(clockChangeReceiver)
-            clockChangeReceiverRegistered = false
-        }
         removeGuideOverlay()
         removeAllButtons()
         super.onDestroy()

@@ -7,6 +7,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.max
 import kotlin.math.min
 
 object SettingsBackup {
@@ -130,29 +131,23 @@ object SettingsBackup {
 
         val settings = root.optJSONObject("settings") ?: return ImportResult.NotBaroFile
 
-        // 1. Language
         val lang = settings.optString("language", "")
         val validLang = if (lang == "ko" || lang == "en" || lang == "auto") lang else null
 
-        // 2. Button Size
         val hasButtonSize = settings.has("buttonSize")
         val validButtonSize = if (hasButtonSize) settings.optInt("buttonSize", 120).coerceIn(100, 200) else null
 
-        // 3. Transparency Alpha
         val hasTransparency = settings.has("transparencyAlpha")
         val validAlpha = if (hasTransparency) settings.optDouble("transparencyAlpha", 1.0).toFloat().coerceIn(0.15f, 1.0f) else null
 
-        // 4. Boolean flags
         val positionLocked = if (settings.has("positionLocked")) settings.optBoolean("positionLocked") else null
         val groupingEnabled = if (settings.has("groupingEnabled")) settings.optBoolean("groupingEnabled") else null
         val subButtonsVisible = if (settings.has("subButtonsVisible")) settings.optBoolean("subButtonsVisible") else null
 
-        // 5. Main Button
         val mainButtonObj = settings.optJSONObject("mainButton")
         val validMainX = mainButtonObj?.optInt("x", 40)?.coerceAtLeast(0)
         val validMainY = mainButtonObj?.optInt("y", 100)?.coerceAtLeast(0)
 
-        // 6. Panel item order
         val panelItemOrderList = if (settings.has("panelItemOrder")) {
             val arr = settings.optJSONArray("panelItemOrder")
             if (arr != null) {
@@ -171,8 +166,10 @@ object SettingsBackup {
             null
         }
 
-        // 7. Buttons
         val currentCount = AppPrefs.getButtonCount(context)
+        val fileButtonCount = settings.optInt("buttonCount", settings.optJSONArray("buttons")?.length() ?: currentCount)
+        val finalButtonCount = max(currentCount, fileButtonCount).coerceAtMost(AppPrefs.MAX_FREE_BUTTON_COUNT)
+
         val buttonsArray = settings.optJSONArray("buttons")
         val validatedButtons = mutableListOf<ValidatedButton>()
 
@@ -182,7 +179,7 @@ object SettingsBackup {
             for (i in 0 until buttonsArray.length()) {
                 val bObj = buttonsArray.optJSONObject(i) ?: continue
                 val bIndex = bObj.optInt("index", -1)
-                if (bIndex < 0 || bIndex >= currentCount) continue
+                if (bIndex < 0 || bIndex >= AppPrefs.MAX_FREE_BUTTON_COUNT) continue
 
                 val rawPkg = if (bObj.isNull("package")) null else bObj.optString("package", null)
                 if (rawPkg != null && rawPkg.length > 200) continue
@@ -197,7 +194,6 @@ object SettingsBackup {
             }
         }
 
-        // All validation completed, now write to AppPrefs
         if (validLang != null) {
             AppPrefs.setLanguage(context, validLang)
         }
@@ -223,16 +219,20 @@ object SettingsBackup {
             AppPrefs.savePanelItemOrder(context, panelItemOrderList)
         }
 
+        AppPrefs.setButtonCount(context, finalButtonCount)
+
         for (btn in validatedButtons) {
-            AppPrefs.setPackage(context, btn.index, btn.pkg)
-            AppPrefs.setPosition(context, btn.index, btn.x, btn.y)
-            AppPrefs.setButtonGroup(context, btn.index, btn.group)
-            AppPrefs.setEnabled(context, btn.index, btn.enabled)
-            AppPrefs.setCounter(context, btn.index, btn.counter)
+            if (btn.index < finalButtonCount) {
+                AppPrefs.setPackage(context, btn.index, btn.pkg)
+                AppPrefs.setPosition(context, btn.index, btn.x, btn.y)
+                AppPrefs.setButtonGroup(context, btn.index, btn.group)
+                AppPrefs.setEnabled(context, btn.index, btn.enabled)
+                AppPrefs.setCounter(context, btn.index, btn.counter)
+            }
         }
 
-        val appliedButtons = validatedButtons.size
-        val skippedButtons = (totalButtonsInFile - currentCount).coerceAtLeast(0)
+        val appliedButtons = validatedButtons.count { it.index < finalButtonCount }
+        val skippedButtons = (totalButtonsInFile - AppPrefs.MAX_FREE_BUTTON_COUNT).coerceAtLeast(0)
         return ImportResult.Success(appliedButtons, skippedButtons)
     }
 }
