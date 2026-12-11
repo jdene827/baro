@@ -1223,7 +1223,7 @@ fun FloatingAppScreen() {
                                             )
                                         )
                                         .padding(horizontal = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    contentAlignment = Alignment.CenterStart
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
