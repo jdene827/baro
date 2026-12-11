@@ -269,6 +269,9 @@ def ask_gemini(prompt: str, api_key: str, models: list[str]) -> tuple[dict, str]
                             return data, model
                         except Exception as retry_error:  # noqa: BLE001
                             last_error = f"{model} → {type(retry_error).__name__}: {retry_error}"
+                    if error.code == 429:
+                        log(f"[{model}] 할당량 초과 — 이 모델은 건너뜁니다.")
+                        break
                     if error.code in (400, 401, 403, 404):
                         break
                     time.sleep(5 * attempt)
@@ -277,6 +280,22 @@ def ask_gemini(prompt: str, api_key: str, models: list[str]) -> tuple[dict, str]
                     last_error = f"{model} → {type(error).__name__}: {error}"
                     time.sleep(5 * attempt)
     fail(f"Gemini 호출이 모두 실패했습니다. 마지막 오류 — {last_error}")
+
+
+def loads_tolerant(raw: str) -> dict:
+    """Gemini가 JSON 문자열 안에 잘못된 이스케이프(\\d, \\p 등)를 넣어도 읽어 낸다."""
+    attempts = [raw]
+    # 문자열 안의 잘못된 \x 이스케이프를 \\x 로 바꾼 사본
+    attempts.append(re.sub(r'\\(?!["\\/bfnrtu])', r'\\\\', raw))
+    last: json.JSONDecodeError | None = None
+    for candidate in attempts:
+        for strict in (True, False):
+            try:
+                return json.loads(candidate, strict=strict)
+            except json.JSONDecodeError as error:
+                last = error
+    assert last is not None
+    raise last
 
 
 def finish_reason(data: dict) -> str:
@@ -296,9 +315,13 @@ def parse_answer(data: dict) -> dict:
         if raw.rstrip().endswith("```"):
             raw = raw.rstrip()[:-3]
     try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
+        return loads_tolerant(raw)
+    except json.JSONDecodeError as error:
         usage = data.get("usageMetadata") or {}
+        log(
+            "파싱 실패 위치 %d 부근: %r"
+            % (error.pos, raw[max(0, error.pos - 200):error.pos + 200])
+        )
         log(
             "응답 진단 — finishReason=%s, 길이=%d bytes, usage=%s"
             % (finish_reason(data) or "?", len(raw.encode("utf-8")), json.dumps(usage, ensure_ascii=False))
