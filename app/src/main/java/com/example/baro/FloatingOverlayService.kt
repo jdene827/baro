@@ -48,6 +48,8 @@ import androidx.core.view.isVisible
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import android.provider.Settings
+import android.util.TypedValue
+import androidx.core.widget.TextViewCompat
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -1539,7 +1541,12 @@ private fun wifiStateOn(): Boolean? = runCatching {
         val lang = AppPrefs.getLanguage(this)
         val density = resources.displayMetrics.density
         val mainParams = mainButtonView?.layoutParams as? WindowManager.LayoutParams ?: return
-        val popupWidth = (320 * density).toInt()
+        val (screenWidth, screenHeight) = getScreenSize()
+        // 타일 5개를 가로 한 줄로 놓기 위해 팝업 폭을 340dp로 넓히되, 화면 밖으로 나가지 않게 제한한다
+        val popupWidth = minOf(
+            (340 * density).toInt(),
+            (screenWidth - (24 * density).toInt()).coerceAtLeast((280 * density).toInt()),
+        )
 
         popupDismissHandler.removeCallbacks(popupDismissRunnable)
         popupDismissHandler.postDelayed(popupDismissRunnable, 5000)
@@ -1621,7 +1628,8 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 iconRes = R.drawable.ic_menu_align,
                 label = Strings.get(this, "align_short", lang),
                 onColor = "#5E5CE6".toColorInt(),
-                isOn = { false },
+                // 정렬은 켜고 끄는 상태가 없는 동작 버튼이지만, 요청대로 항상 불 켜진 색으로 보여 준다
+                isOn = { true },
                 onTap = {
                     alignAllIcons()
                     BaroAnalytics.logAlignIcons(this)
@@ -1633,7 +1641,8 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 iconRes = R.drawable.ic_menu_home,
                 label = Strings.get(this, "app_short", lang),
                 onColor = "#FF9F0A".toColorInt(),
-                isOn = { false },
+                // 바로 홈(앱) 이동도 상태가 없는 동작 버튼이지만, 요청대로 항상 불 켜진 색으로 보여 준다
+                isOn = { true },
                 onTap = {
                     val launchIntent = Intent(this, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -1645,14 +1654,13 @@ private fun wifiStateOn(): Boolean? = runCatching {
             ),
         )
 
-        val (screenWidth, screenHeight) = getScreenSize()
-
-        val tileGrid = GridLayout(this).apply {
-            columnCount = 3
+        // 5개 타일을 가로 1열로 균등 배치 (weight 1f)
+        val tileRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         val spacing = (8 * density).toInt()
-        val tileWidth = (popupWidth - 40 - spacing * 4) / 3
-        val tileHeight = (43 * density).toInt()
+        val tileHeight = (44 * density).toInt()
 
         for ((iconRes, _, label, onColor, isOn, onTap, _) in tileItems) {
             val tile = LinearLayout(this).apply {
@@ -1672,9 +1680,16 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 textSize = 10f
                 gravity = Gravity.CENTER
                 maxLines = 1
-                setPadding(0, (5 * density).toInt(), 0, 0)
+                setPadding((1 * density).toInt(), (5 * density).toInt(), (1 * density).toInt(), 0)
             }
-            tile.addView(labelView)
+            // 팝업 폭·글꼴 크기 설정과 한글/영문 라벨 길이에 따라 잘리지 않도록 8~10sp 사이에서 자동 축소
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                labelView, 8, 10, 1, TypedValue.COMPLEX_UNIT_SP,
+            )
+            tile.addView(
+                labelView,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
 
             val state = runCatching { isOn() }.getOrNull()
             tile.background = GradientDrawable().apply {
@@ -1696,16 +1711,19 @@ private fun wifiStateOn(): Boolean? = runCatching {
                 onTap()
             }
 
-            tileGrid.addView(
+            tileRow.addView(
                 tile,
-                GridLayout.LayoutParams().apply {
-                    width = tileWidth
-                    height = tileHeight
-                    setMargins(spacing / 2, spacing / 2, spacing / 2, spacing / 2)
+                LinearLayout.LayoutParams(0, tileHeight, 1f).apply {
+                    setMargins(spacing / 2, 0, spacing / 2, 0)
                 },
             )
         }
-        rootLayout.addView(tileGrid)
+        rootLayout.addView(
+            tileRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = spacing / 2
+            },
+        )
 
         val labelWidth = (78 * density).toInt()
 
