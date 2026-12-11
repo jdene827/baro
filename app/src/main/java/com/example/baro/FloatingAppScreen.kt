@@ -62,8 +62,10 @@ import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import java.lang.ref.WeakReference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // --- Bento Grid & Modern Dark UI Design Tokens & Components ---
 @Composable
@@ -612,24 +614,29 @@ fun FloatingAppScreen() {
     var isAppsLoading by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        MobileAds.initialize(context)
-        val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
+        launch(Dispatchers.IO) {
+            MobileAds.initialize(context)
+            val pm = context.packageManager
+            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(mainIntent, 0)
+            }
+            val apps = resolveInfos.mapNotNull { resolveInfo ->
+                val appName = resolveInfo.loadLabel(pm).toString()
+                val packageName = resolveInfo.activityInfo.packageName
+                AppInfo(appName, packageName, null)
+            }.distinctBy { it.packageName }.sortedBy { it.appName }
+
+            withContext(Dispatchers.Main) {
+                installedApps = apps
+                isAppsLoading = false
+            }
         }
-        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.queryIntentActivities(mainIntent, 0)
-        }
-        installedApps = resolveInfos.mapNotNull { resolveInfo ->
-            val appName = resolveInfo.loadLabel(pm).toString()
-            val packageName = resolveInfo.activityInfo.packageName
-            val icon = resolveInfo.loadIcon(pm)
-            AppInfo(appName, packageName, icon)
-        }.distinctBy { it.packageName }.sortedBy { it.appName }
-        isAppsLoading = false
     }
 
     Scaffold(
@@ -1136,6 +1143,26 @@ fun FloatingAppScreen() {
             var showAppPickerInDialog by remember(selectedButtonIndex) { mutableStateOf(false) }
             var searchQuery by remember(selectedButtonIndex) { mutableStateOf("") }
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            var appIconsMap by remember(selectedButtonIndex) { mutableStateOf<Map<String, android.graphics.Bitmap>>(emptyMap()) }
+
+            // 아이콘은 앱 목록 시트를 열 때만 IO 스레드에서 지연 로딩한다.
+            LaunchedEffect(showAppPickerInDialog) {
+                if (showAppPickerInDialog && appIconsMap.isEmpty() && installedApps.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        val pm = context.packageManager
+                        val map = mutableMapOf<String, android.graphics.Bitmap>()
+                        for (app in installedApps) {
+                            runCatching {
+                                val drawable = pm.getApplicationIcon(app.packageName)
+                                map[app.packageName] = drawableToBitmap(drawable)
+                            }
+                        }
+                        withContext(Dispatchers.Main) {
+                            appIconsMap = map
+                        }
+                    }
+                }
+            }
 
             ModalBottomSheet(
                 onDismissRequest = { selectedButtonIndex = null },
@@ -1443,7 +1470,7 @@ fun FloatingAppScreen() {
                                     contentPadding = PaddingValues(vertical = 4.dp)
                                 ) {
                                     items(filteredApps, key = { it.packageName }) { app ->
-                                        val bitmap = remember(app.icon) { app.icon?.let { drawableToBitmap(it).asImageBitmap() } }
+                                        val bitmap = remember(app.packageName, appIconsMap) { appIconsMap[app.packageName]?.asImageBitmap() }
                                         Surface(
                                             onClick = {
                                                 val idx = selectedButtonIndex!!

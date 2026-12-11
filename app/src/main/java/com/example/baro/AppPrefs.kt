@@ -1,6 +1,7 @@
 package com.example.baro
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageInfo
 import java.util.Locale
 
@@ -31,12 +32,45 @@ object AppPrefs {
     private const val DEFAULT_BUTTON_COUNT = 2
     const val MAX_FREE_BUTTON_COUNT = 10
 
-    private fun rewardPreferences(context: Context) = context.getSharedPreferences(
-        REWARD_PREF_NAME,
-        Context.MODE_PRIVATE
-    ).also { migrateLegacyRewardState(context, it) }
+    @Volatile
+    private var cachedPrefs: SharedPreferences? = null
+    @Volatile
+    private var cachedRewardPrefs: SharedPreferences? = null
 
-    private fun migrateLegacyRewardState(context: Context, rewardPrefs: android.content.SharedPreferences) {
+    private fun getPrefs(context: Context): SharedPreferences {
+        var p = cachedPrefs
+        if (p == null) {
+            synchronized(this) {
+                p = cachedPrefs
+                if (p == null) {
+                    p = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                    cachedPrefs = p
+                }
+            }
+        }
+        return p!!
+    }
+
+    private fun rewardPreferences(context: Context): SharedPreferences {
+        var p = cachedRewardPrefs
+        if (p == null) {
+            synchronized(this) {
+                p = cachedRewardPrefs
+                if (p == null) {
+                    val appContext = context.applicationContext
+                    p = appContext.getSharedPreferences(REWARD_PREF_NAME, Context.MODE_PRIVATE)
+                    cachedRewardPrefs = p
+                    if (!p!!.getBoolean(KEY_REWARD_STATE_MIGRATED, false)) {
+                        migrateLegacyRewardState(appContext, p!!)
+                    }
+                }
+            }
+        }
+        return p!!
+    }
+
+    private fun migrateLegacyRewardState(context: Context, rewardPrefs: SharedPreferences) {
+        if (rewardPrefs.getBoolean(KEY_REWARD_STATE_MIGRATED, false)) return
         val legacyPrefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val packageInfo = runCatching {
             @Suppress("DEPRECATION")
@@ -62,16 +96,13 @@ object AppPrefs {
     }
 
     internal fun migrateLegacyRewardState(
-        rewardPrefs: android.content.SharedPreferences,
-        legacyPrefs: android.content.SharedPreferences,
+        rewardPrefs: SharedPreferences,
+        legacyPrefs: SharedPreferences,
         isExistingInstallUpgrade: Boolean?
     ) {
+        if (rewardPrefs.getBoolean(KEY_REWARD_STATE_MIGRATED, false)) return
         val legacyExpirationKeys = legacyPrefs.all.keys.filter { it.startsWith(KEY_BUTTON_EXPIRATION) }
 
-        if (rewardPrefs.getBoolean(KEY_REWARD_STATE_MIGRATED, false)) {
-            clearLegacyRewardState(legacyPrefs, legacyExpirationKeys)
-            return
-        }
         if (isExistingInstallUpgrade == null) return
 
         val rewardEditor = rewardPrefs.edit()
@@ -100,7 +131,7 @@ object AppPrefs {
     }
 
     private fun clearLegacyRewardState(
-        legacyPrefs: android.content.SharedPreferences,
+        legacyPrefs: SharedPreferences,
         legacyExpirationKeys: List<String>
     ) {
         val editor = legacyPrefs.edit().remove(LEGACY_KEY_BUTTON_COUNT)
@@ -109,34 +140,34 @@ object AppPrefs {
     }
 
     fun getPackage(context: Context, buttonIndex: Int): String? {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getString("$KEY_BUTTON_PACKAGE$buttonIndex", null)
     }
 
     fun setPackage(context: Context, buttonIndex: Int, packageName: String?) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putString("$KEY_BUTTON_PACKAGE$buttonIndex", packageName).apply()
     }
 
     fun getPosition(context: Context, buttonIndex: Int, defaultX: Int, defaultY: Int): Pair<Int, Int> {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         val x = prefs.getInt("$KEY_BUTTON_X$buttonIndex", defaultX)
         val y = prefs.getInt("$KEY_BUTTON_Y$buttonIndex", defaultY)
         return Pair(x, y)
     }
 
     fun setPosition(context: Context, buttonIndex: Int, x: Int, y: Int) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putInt("$KEY_BUTTON_X$buttonIndex", x).putInt("$KEY_BUTTON_Y$buttonIndex", y).apply()
     }
 
     fun getSize(context: Context): Int {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getInt(KEY_BUTTON_SIZE, 120).coerceIn(100, 200)
     }
 
     fun setSize(context: Context, size: Int) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putInt(KEY_BUTTON_SIZE, size).apply()
     }
 
@@ -194,19 +225,19 @@ object AppPrefs {
     }
 
     fun isEnabled(context: Context, index: Int): Boolean {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getBoolean("$KEY_BUTTON_ENABLED$index", true)
     }
 
     fun setEnabled(context: Context, index: Int, enabled: Boolean) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putBoolean("$KEY_BUTTON_ENABLED$index", enabled).apply()
     }
 
     fun deleteButton(context: Context, index: Int) {
         val count = getButtonCount(context)
         if (count <= 1) return
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         val rewardPrefs = rewardPreferences(context)
         val editor = prefs.edit()
         val rewardEditor = rewardPrefs.edit()
@@ -239,49 +270,49 @@ object AppPrefs {
     }
 
     fun getCounter(context: Context, index: Int): Int {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getInt("$KEY_COUNTER$index", 0)
     }
 
     fun incrementCounter(context: Context, index: Int): Int {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         val count = prefs.getInt("$KEY_COUNTER$index", 0) + 1
         prefs.edit().putInt("$KEY_COUNTER$index", count).apply()
         return count
     }
 
     fun setCounter(context: Context, index: Int, value: Int) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putInt("$KEY_COUNTER$index", value).apply()
     }
 
     fun isPositionLocked(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getBoolean(KEY_POSITION_LOCKED, false)
     }
 
     fun setPositionLocked(context: Context, locked: Boolean) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putBoolean(KEY_POSITION_LOCKED, locked).apply()
     }
 
     fun isGroupingEnabled(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getBoolean(KEY_GROUPING_ENABLED, false)
     }
 
     fun setGroupingEnabled(context: Context, enabled: Boolean) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putBoolean(KEY_GROUPING_ENABLED, enabled).apply()
     }
 
     fun isSubButtonsVisible(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getBoolean(KEY_SUB_BUTTONS_VISIBLE, true)
     }
 
     fun setSubButtonsVisible(context: Context, visible: Boolean) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putBoolean(KEY_SUB_BUTTONS_VISIBLE, visible).apply()
     }
 
@@ -294,34 +325,34 @@ object AppPrefs {
     }
 
     fun getTransparencyAlpha(context: Context): Float {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getFloat(KEY_TRANSPARENCY_ALPHA, 1.0f).coerceIn(0.15f, 1.0f)
     }
 
     fun setTransparencyAlpha(context: Context, alpha: Float) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putFloat(KEY_TRANSPARENCY_ALPHA, alpha.coerceIn(0.15f, 1.0f)).apply()
     }
 
     fun getMainButtonPosition(context: Context, defaultX: Int = 40, defaultY: Int = 100): Pair<Int, Int> {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         val x = prefs.getInt(KEY_MAIN_BUTTON_X, defaultX)
         val y = prefs.getInt(KEY_MAIN_BUTTON_Y, defaultY)
         return Pair(x, y)
     }
 
     fun setMainButtonPosition(context: Context, x: Int, y: Int) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putInt(KEY_MAIN_BUTTON_X, x).putInt(KEY_MAIN_BUTTON_Y, y).apply()
     }
 
     fun getButtonGroup(context: Context, index: Int): Int {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getInt("$KEY_BUTTON_GROUP$index", 1)
     }
 
     fun setButtonGroup(context: Context, index: Int, groupId: Int) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putInt("$KEY_BUTTON_GROUP$index", groupId).apply()
     }
 
@@ -341,12 +372,12 @@ object AppPrefs {
     }
 
     fun getLanguageMode(context: Context): String {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getString(KEY_LANGUAGE, "auto") ?: "auto"
     }
 
     fun setLanguage(context: Context, lang: String) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         when (lang) {
             "auto" -> prefs.edit().remove(KEY_LANGUAGE).apply()
             "ko", "en" -> prefs.edit().putString(KEY_LANGUAGE, lang).apply()
@@ -399,25 +430,24 @@ object AppPrefs {
     }
 
     fun getLastUpdatePromptTime(context: Context): Long {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         return prefs.getLong(KEY_LAST_UPDATE_PROMPT_TIME, 0L)
     }
 
     fun setLastUpdatePromptTime(context: Context, timeMillis: Long) {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         prefs.edit().putLong(KEY_LAST_UPDATE_PROMPT_TIME, timeMillis).apply()
     }
 
     fun getPanelItemOrder(context: Context): List<String> {
-        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = getPrefs(context)
         val raw = prefs.getString(KEY_PANEL_ITEM_ORDER, null) ?: return emptyList()
         return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     fun savePanelItemOrder(context: Context, order: List<String>) {
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+        getPrefs(context).edit()
             .putString(KEY_PANEL_ITEM_ORDER, order.joinToString(","))
             .apply()
     }
-
 }
