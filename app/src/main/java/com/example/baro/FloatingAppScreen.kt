@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -165,15 +167,20 @@ private data class PickerAction(
 
 const val BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/8191783887"
 const val REWARDED_AD_UNIT_ID = "ca-app-pub-1638720085697677/7263126854"
+const val EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/7339847542"
 
 private const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/8191783887"
 private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-1638720085697677/7263126854"
+private const val TEST_EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/7339847542"
 
 private val ACTIVE_BANNER_AD_UNIT_ID =
     if (BuildConfig.USE_TEST_ADS) TEST_BANNER_AD_UNIT_ID else BANNER_AD_UNIT_ID
 
 private val ACTIVE_REWARDED_AD_UNIT_ID =
     if (BuildConfig.USE_TEST_ADS) TEST_REWARDED_AD_UNIT_ID else REWARDED_AD_UNIT_ID
+
+private val ACTIVE_EXIT_BANNER_AD_UNIT_ID =
+    if (BuildConfig.USE_TEST_ADS) TEST_EXIT_BANNER_AD_UNIT_ID else EXIT_BANNER_AD_UNIT_ID
 
 fun drawableToBitmap(drawable: Drawable): android.graphics.Bitmap {
     if (drawable is android.graphics.drawable.BitmapDrawable) {
@@ -315,6 +322,22 @@ fun GoogleAdBanner(position: String) {
         onDispose { adView.destroy() }
     }
     AndroidView(factory = { adView }, modifier = Modifier.fillMaxWidth().wrapContentHeight())
+}
+
+@Composable
+fun ExitBannerAd() {
+    val context = LocalContext.current
+    val adView = remember {
+        AdView(context).apply {
+            adUnitId = ACTIVE_EXIT_BANNER_AD_UNIT_ID
+            setAdSize(AdSize.MEDIUM_RECTANGLE)
+        }
+    }
+    DisposableEffect(adView) {
+        adView.loadAd(AdRequest.Builder().build())
+        onDispose { adView.destroy() }
+    }
+    AndroidView(factory = { adView }, modifier = Modifier.size(300.dp, 250.dp))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -549,28 +572,106 @@ fun FloatingAppScreen() {
     }
 
     if (showExitDialog) {
-        AlertDialog(
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = { showExitDialog = false },
-            containerColor = IOSCardBackground,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text(Strings.get(context, "exit_title", currentLang), color = Color.White, fontWeight = FontWeight.Bold) },
-            text = { Text(Strings.get(context, "exit_msg", currentLang), color = IOSSubText) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showExitDialog = false
-                    val serviceIntent = Intent(context, FloatingOverlayService::class.java)
-                    context.stopService(serviceIntent)
-                    (context as? Activity)?.finish()
-                }) {
-                    Text(Strings.get(context, "exit_btn", currentLang), color = IOSRed, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showExitDialog = false }) {
-                    Text(Strings.get(context, "cancel", currentLang), color = IOSBlue)
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = IOSCardBackground,
+                border = BorderStroke(1.dp, IOSCardBorder),
+                // 360dp 폰 기준: 360 - 좌우 12 - 내부 좌우 16x2 = 304dp 로 300dp 광고가 잘리지 않는다
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Text(
+                        text = Strings.get(context, "exit_title", currentLang),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = Strings.get(context, "exit_msg", currentLang),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = IOSSubText,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(250.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ExitBannerAd()
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = { showExitDialog = false },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF2C2C2E),
+                            border = BorderStroke(1.dp, IOSCardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = Strings.get(context, "cancel", currentLang),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                showExitDialog = false
+                                val serviceIntent = Intent(context, FloatingOverlayService::class.java)
+                                context.stopService(serviceIntent)
+                                (context as? Activity)?.finish()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = IOSRed,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = Strings.get(context, "exit_btn", currentLang),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 
     var isAppsLoading by remember { mutableStateOf(true) }
