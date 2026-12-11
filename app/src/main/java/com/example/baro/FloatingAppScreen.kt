@@ -2,10 +2,8 @@ package com.example.baro
 
 import android.Manifest
 import android.app.Activity
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -67,7 +65,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// --- Bento Grid & Modern Dark UI Design Tokens & Components ---
 @Composable
 fun BentoCard(
     modifier: Modifier = Modifier,
@@ -146,7 +143,7 @@ private val IOSBackground = SurfaceBase
 private val IOSCardBackground = SurfaceCard
 private val IOSCardBorder = BorderStrokeColor
 private val IOSBlue = AccentBlue
-private val IOSGreen = Color(0xFF10B981) // Vibrant Emerald Green
+private val IOSGreen = Color(0xFF10B981)
 private val IOSRed = Color(0xFFFF453A)
 private val IOSOrange = Color(0xFFFF9F0A)
 private val IOSIndigo = AccentSky
@@ -193,7 +190,6 @@ fun drawableToBitmap(drawable: Drawable): android.graphics.Bitmap {
 }
 
 fun isServiceRunning(context: Context, serviceClass: Class<*>): Boolean {
-    // getRunningServices has been unreliable since Android O; use the service's own liveness flag
     if (serviceClass == FloatingOverlayService::class.java) {
         return FloatingOverlayService.isRunning()
     }
@@ -206,15 +202,6 @@ fun updateServiceButtons(context: Context) {
             action = FloatingOverlayService.ACTION_UPDATE_BUTTONS
         }
         context.startService(updateIntent)
-    }
-}
-
-fun recheckServiceEntitlements(context: Context) {
-    if (isServiceRunning(context, FloatingOverlayService::class.java)) {
-        val recheckIntent = Intent(context, FloatingOverlayService::class.java).apply {
-            action = FloatingOverlayService.ACTION_RECHECK_EXPIRATIONS
-        }
-        context.startService(recheckIntent)
     }
 }
 
@@ -368,8 +355,6 @@ fun FloatingAppScreen() {
         hasCameraPermission = isGranted
     }
 
-    var clockRefreshTrigger by remember { mutableStateOf(0) }
-
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -383,43 +368,15 @@ fun FloatingAppScreen() {
                 transparencyAlpha = AppPrefs.getTransparencyAlpha(context)
                 isPositionLocked = AppPrefs.isPositionLocked(context)
                 isGroupingOn = AppPrefs.isGroupingEnabled(context)
-                clockRefreshTrigger++
-                recheckServiceEntitlements(context)
             }
         }
-        val clockChangeReceiver = object : BroadcastReceiver() {
-            override fun onReceive(receiverContext: Context?, intent: Intent?) {
-                clockRefreshTrigger++
-            }
-        }
-        val clockChangeFilter = IntentFilter().apply {
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-            addAction(Intent.ACTION_DATE_CHANGED)
-        }
-
         lifecycleOwner.lifecycle.addObserver(observer)
-        ContextCompat.registerReceiver(
-            context,
-            clockChangeReceiver,
-            clockChangeFilter,
-            ContextCompat.RECEIVER_EXPORTED
-        )
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            context.unregisterReceiver(clockChangeReceiver)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(60_000)
-            clockRefreshTrigger++
         }
     }
 
     var selectedButtonIndex by remember { mutableStateOf<Int?>(null) }
-    var adExtendingIndex by remember { mutableStateOf<Int?>(null) }
     var refreshTrigger by remember { mutableStateOf(0) }
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
     var draggingOffsetY by remember { mutableFloatStateOf(0f) }
@@ -512,9 +469,6 @@ fun FloatingAppScreen() {
                         transparencyAlpha = AppPrefs.getTransparencyAlpha(context)
                         refreshTrigger++
                         updateServiceButtons(context)
-                        if (isServiceRunning(context, FloatingOverlayService::class.java)) {
-                            recheckServiceEntitlements(context)
-                        }
                         if (result.skippedButtons > 0) {
                             val msg = String.format(Strings.get(context, "backup_import_limited", currentLang), result.appliedButtons)
                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
@@ -648,7 +602,6 @@ fun FloatingAppScreen() {
                     titleContentColor = Color.White
                 ),
                 title = {
-                    val lang = currentLang
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -695,7 +648,6 @@ fun FloatingAppScreen() {
             )
         }
     ) { padding ->
-        val lang = currentLang
         Column(
             modifier = Modifier
                 .padding(padding)
@@ -705,7 +657,6 @@ fun FloatingAppScreen() {
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // iOS Segmented Language Selector Capsule (3-way: auto, ko, en)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = IOSCardBackground,
@@ -766,7 +717,6 @@ fun FloatingAppScreen() {
                 }
             }
 
-            // iOS Control Center Style Service Toggle Card
             Surface(
                 onClick = {
                     val serviceIntent = Intent(context, FloatingOverlayService::class.java)
@@ -803,7 +753,6 @@ fun FloatingAppScreen() {
                 }
             }
 
-            // iOS Home Screen Navigation Button
             Surface(
                 onClick = {
                     val homeIntent = Intent(Intent.ACTION_MAIN).apply {
@@ -826,7 +775,6 @@ fun FloatingAppScreen() {
                 }
             }
 
-            // Backup & Restore Card
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = IOSCardBackground,
@@ -893,7 +841,6 @@ fun FloatingAppScreen() {
                 }
             }
 
-            // iOS Inset Grouped Section Header
             val countLabel = if (currentLang == "en") {
                 "${Strings.get(context, "button_settings", currentLang)} (${buttonCount})"
             } else {
@@ -906,7 +853,6 @@ fun FloatingAppScreen() {
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp)
             )
 
-            // LazyColumn with iOS Grouped Inset Cards
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -923,7 +869,7 @@ fun FloatingAppScreen() {
                         pkg = buttonPackages.getOrNull(index),
                         isEnabled = buttonEnabledStates.getOrNull(index) ?: true,
                         canDelete = buttonCount > 1,
-                        refreshTrigger = refreshTrigger + clockRefreshTrigger,
+                        refreshTrigger = refreshTrigger,
                         currentLang = currentLang,
                         isDragging = isBeingDragged,
                         dragOffsetY = offsetY,
@@ -978,22 +924,6 @@ fun FloatingAppScreen() {
                                 )
                             },
                         onSelectClick = { selectedButtonIndex = index },
-                        onExtendAdClick = {
-                            if (!isWatchingAd) {
-                                adExtendingIndex = index
-                                isWatchingAd = true
-                                showRewardedAd(
-                                    context = context,
-                                    onRewardEarned = { AppPrefs.extendButtonExpiration(context, index) },
-                                    onAdClosed = {
-                                        isWatchingAd = false
-                                        adExtendingIndex = null
-                                        refreshTrigger++
-                                        updateServiceButtons(context)
-                                    }
-                                )
-                            }
-                        },
                         onToggleEnabled = { enabled ->
                             AppPrefs.setEnabled(context, index, enabled)
                             buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
@@ -1010,10 +940,9 @@ fun FloatingAppScreen() {
                     )
                 }
 
-                // iOS Style Add Button Section
                 item {
                     Spacer(modifier = Modifier.height(2.dp))
-                    if (buttonCount < 10) {
+                    if (buttonCount < 3) {
                         Surface(
                             onClick = {
                                 val newCount = AppPrefs.addFreeButton(context)
@@ -1029,52 +958,59 @@ fun FloatingAppScreen() {
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                 Text(
-                                    text = "${Strings.get(context, "free_add", currentLang)}${buttonCount}/10)",
+                                    text = "${Strings.get(context, "free_add", currentLang)}${buttonCount}/3)",
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White
                                 )
                             }
                         }
-                    } else {
-                        Surface(
-                            onClick = {
-                                if (isWatchingAd) return@Surface
-                                isWatchingAd = true
-                                showRewardedAd(
-                                    context = context,
-                                    onRewardEarned = {
-                                        val newCount = AppPrefs.addRewardedButton(
-                                            context,
-                                            System.currentTimeMillis() + 120L * 60 * 60 * 1000L
-                                        )
-                                        buttonCount = newCount
-                                        buttonPackages = List(newCount) { i -> AppPrefs.getPackage(context, i) }
-                                        buttonEnabledStates = List(newCount) { i -> AppPrefs.isEnabled(context, i) }
-                                    },
-                                    onAdClosed = {
-                                        isWatchingAd = false
-                                        refreshTrigger++
-                                        updateServiceButtons(context)
-                                    }
-                                )
-                            },
-                            shape = RoundedCornerShape(18.dp),
-                            color = IOSIndigo,
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                    } else if (buttonCount < 10) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Text(
-                                    text = Strings.get(context, "ad_add", currentLang),
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
+                            Text(
+                                text = Strings.get(context, "ad_add_hint", currentLang),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IOSSubText,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                            Surface(
+                                onClick = {
+                                    if (isWatchingAd) return@Surface
+                                    isWatchingAd = true
+                                    showRewardedAd(
+                                        context = context,
+                                        onRewardEarned = {
+                                            val newCount = AppPrefs.addRewardedButton(context)
+                                            buttonCount = newCount
+                                            buttonPackages = List(newCount) { i -> AppPrefs.getPackage(context, i) }
+                                            buttonEnabledStates = List(newCount) { i -> AppPrefs.isEnabled(context, i) }
+                                        },
+                                        onAdClosed = {
+                                            isWatchingAd = false
+                                            refreshTrigger++
+                                            updateServiceButtons(context)
+                                        }
+                                    )
+                                },
+                                shape = RoundedCornerShape(18.dp),
+                                color = IOSIndigo,
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Text(
+                                        text = Strings.get(context, "ad_add", currentLang),
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Permission Warning Banner (iOS Alert Style)
             if (!hasPermission) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -1116,7 +1052,6 @@ fun FloatingAppScreen() {
                 }
             }
 
-            // Bottom Banner Ad
             GoogleAdBanner("하단")
         }
 
@@ -1125,7 +1060,7 @@ fun FloatingAppScreen() {
                 onDismissRequest = {},
                 containerColor = IOSCardBackground,
                 shape = RoundedCornerShape(24.dp),
-                title = { Text(if (adExtendingIndex != null) "버튼 연장 광고 로딩 중..." else "새 버튼 추가 광고 로딩 중...", color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(Strings.get(context, "ad_add_loading", currentLang), color = Color.White, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1138,14 +1073,12 @@ fun FloatingAppScreen() {
             )
         }
 
-        // Modern Material 3 Dark Action / App Selection BottomSheet
         if (selectedButtonIndex != null) {
             var showAppPickerInDialog by remember(selectedButtonIndex) { mutableStateOf(false) }
             var searchQuery by remember(selectedButtonIndex) { mutableStateOf("") }
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             var appIconsMap by remember(selectedButtonIndex) { mutableStateOf<Map<String, android.graphics.Bitmap>>(emptyMap()) }
 
-            // 아이콘은 앱 목록 시트를 열 때만 IO 스레드에서 지연 로딩한다.
             LaunchedEffect(showAppPickerInDialog) {
                 if (showAppPickerInDialog && appIconsMap.isEmpty() && installedApps.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
@@ -1186,7 +1119,6 @@ fun FloatingAppScreen() {
                         .fillMaxHeight(0.9f)
                         .navigationBarsPadding()
                 ) {
-                    // Sheet Header
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1238,7 +1170,6 @@ fun FloatingAppScreen() {
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Sheet Body
                     if (!showAppPickerInDialog) {
                         Column(
                             modifier = Modifier
@@ -1247,7 +1178,6 @@ fun FloatingAppScreen() {
                                 .padding(horizontal = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Gradient "Select Installed App" button card
                             Surface(
                                 onClick = { showAppPickerInDialog = true },
                                 shape = RoundedCornerShape(16.dp),
@@ -1343,7 +1273,6 @@ fun FloatingAppScreen() {
                                 }
                             )
 
-                            // 2-column grid of built-in action cards
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 actions.chunked(2).forEach { rowItems ->
                                     Row(
@@ -1529,7 +1458,6 @@ fun FloatingAppScreen() {
                         }
                     }
 
-                    // Bottom Fixed Action Bar
                     HorizontalDivider(modifier = Modifier.fillMaxWidth(), thickness = 1.dp, color = BorderStrokeColor)
                     Row(
                         modifier = Modifier
@@ -1584,39 +1512,18 @@ fun ButtonRowItem(
     refreshTrigger: Int,
     currentLang: String,
     onSelectClick: () -> Unit,
-    onExtendAdClick: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onDeleteClick: () -> Unit,
-    onMoveUpClick: (() -> Unit)? = null,
-    onMoveDownClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     isDragging: Boolean = false,
     dragOffsetY: Float = 0f
 ) {
     val context = LocalContext.current
-    val expiration = remember(refreshTrigger) { AppPrefs.getButtonExpiration(context, index) }
-    val now = System.currentTimeMillis()
-    val remainingMillis = expiration - now
-    val isExpired = index >= 10 && !AppPrefs.isTimeEntitlementActive(expiration, now)
-
-    val expirationText = if (index < 10) {
-        Strings.get(context, "unlimited")
-    } else if (remainingMillis > 0) {
-        val totalHours = remainingMillis / (1000 * 60 * 60)
-        val remainingMinutes = (remainingMillis / (1000 * 60)) % 60
-        if (remainingMinutes > 0) {
-            "${Strings.get(context, "remaining_time")}${totalHours}${Strings.get(context, "hours_left")}${remainingMinutes}${Strings.get(context, "minutes_left")}"
-        } else {
-            "${Strings.get(context, "remaining_time")}${totalHours}${Strings.get(context, "hour_left")}"
-        }
-    } else {
-        Strings.get(context, "expired")
-    }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = if (isDragging) Color(0xFF2C2C2E) else IOSCardBackground,
-        border = BorderStroke(if (isDragging) 2.dp else 1.dp, if (isDragging) IOSBlue else (if (isExpired) IOSRed.copy(alpha = 0.5f) else IOSCardBorder)),
+        border = BorderStroke(if (isDragging) 2.dp else 1.dp, if (isDragging) IOSBlue else IOSCardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
         var groupState by remember(index, refreshTrigger) { mutableStateOf(AppPrefs.getButtonGroup(context, index)) }
@@ -1672,11 +1579,6 @@ fun ButtonRowItem(
                         color = IOSBlue,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        text = expirationText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isExpired) IOSRed else IOSSubText
-                    )
                 }
 
                 Switch(
@@ -1694,7 +1596,6 @@ fun ButtonRowItem(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // iOS Group Segmented Capsule Chips
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1739,86 +1640,31 @@ fun ButtonRowItem(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // iOS Action Pill Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (onMoveUpClick != null) {
-                        Surface(
-                            onClick = onMoveUpClick,
-                            shape = RoundedCornerShape(10.dp),
-                            color = IOSCardBorder
-                        ) {
-                            Text(
-                                text = Strings.get(context, "move_up"),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = IOSBlue,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    if (onMoveDownClick != null) {
-                        Surface(
-                            onClick = onMoveDownClick,
-                            shape = RoundedCornerShape(10.dp),
-                            color = IOSCardBorder
-                        ) {
-                            Text(
-                                text = Strings.get(context, "move_down"),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = IOSBlue,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    onClick = onSelectClick,
+                    shape = RoundedCornerShape(10.dp),
+                    color = IOSBlue
                 ) {
-                    if (index >= 10) {
-                        Surface(
-                            onClick = onExtendAdClick,
-                            shape = RoundedCornerShape(10.dp),
-                            color = IOSIndigo
-                        ) {
-                            Text(
-                                text = Strings.get(context, "extend_ad"),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
-                    Surface(
-                        onClick = onSelectClick,
-                        shape = RoundedCornerShape(10.dp),
-                        color = IOSBlue
+                    Text(
+                        text = Strings.get(context, "change"),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (canDelete) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TextButton(
+                        onClick = onDeleteClick,
+                        contentPadding = PaddingValues(2.dp)
                     ) {
-                        Text(
-                            text = Strings.get(context, "change"),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (canDelete) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        TextButton(
-                            onClick = onDeleteClick,
-                            contentPadding = PaddingValues(2.dp)
-                        ) {
-                            Text(Strings.get(context, "delete"), style = MaterialTheme.typography.labelSmall, color = IOSRed, fontWeight = FontWeight.Bold)
-                        }
+                        Text(Strings.get(context, "delete"), style = MaterialTheme.typography.labelSmall, color = IOSRed, fontWeight = FontWeight.Bold)
                     }
                 }
             }

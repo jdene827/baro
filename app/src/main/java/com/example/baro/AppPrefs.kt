@@ -16,7 +16,6 @@ object AppPrefs {
     private const val LEGACY_KEY_BUTTON_COUNT = "button_count"
     private const val KEY_COUNTER = "counter_value_"
     private const val KEY_BUTTON_ENABLED = "button_enabled_"
-    private const val KEY_BUTTON_EXPIRATION = "button_expiration_"
     private const val KEY_REWARD_STATE_MIGRATED = "reward_state_migrated"
     private const val KEY_POSITION_LOCKED = "position_locked"
     private const val KEY_GROUPING_ENABLED = "grouping_enabled"
@@ -29,7 +28,7 @@ object AppPrefs {
     private const val KEY_BUTTON_GROUP = "button_group_"
     private const val KEY_LANGUAGE = "app_language"
     private const val KEY_LAST_UPDATE_PROMPT_TIME = "last_update_prompt_time"
-    private const val DEFAULT_BUTTON_COUNT = 2
+    private const val DEFAULT_BUTTON_COUNT = 3
     const val MAX_FREE_BUTTON_COUNT = 10
 
     @Volatile
@@ -100,8 +99,11 @@ object AppPrefs {
         legacyPrefs: SharedPreferences,
         isExistingInstallUpgrade: Boolean?
     ) {
-        if (rewardPrefs.getBoolean(KEY_REWARD_STATE_MIGRATED, false)) return
-        val legacyExpirationKeys = legacyPrefs.all.keys.filter { it.startsWith(KEY_BUTTON_EXPIRATION) }
+        if (rewardPrefs.getBoolean(KEY_REWARD_STATE_MIGRATED, false)) {
+            // 이미 이전을 마쳤어도 레거시 잔여 키는 정리해 둔다(만료 키는 더 이상 쓰지 않는다).
+            clearLegacyRewardState(legacyPrefs)
+            return
+        }
 
         if (isExistingInstallUpgrade == null) return
 
@@ -111,31 +113,18 @@ object AppPrefs {
                 KEY_REWARDED_BUTTON_COUNT,
                 legacyPrefs.getInt(LEGACY_KEY_BUTTON_COUNT, DEFAULT_BUTTON_COUNT)
             )
-            legacyExpirationKeys.forEach { key ->
-                (legacyPrefs.all[key] as? Long)?.let { expiration ->
-                    rewardEditor.putLong(key, expiration)
-                }
-            }
         } else {
-            // A fresh install may have restored a pre-migration backup. Do not restore its rewards.
             rewardEditor.putInt(KEY_REWARDED_BUTTON_COUNT, DEFAULT_BUTTON_COUNT)
         }
 
-        // Persist the payload first. If this fails, leave the legacy source untouched.
         if (!rewardEditor.commit()) return
-
-        // The marker is written only after the reward data is durable.
         if (!rewardPrefs.edit().putBoolean(KEY_REWARD_STATE_MIGRATED, true).commit()) return
 
-        clearLegacyRewardState(legacyPrefs, legacyExpirationKeys)
+        clearLegacyRewardState(legacyPrefs)
     }
 
-    private fun clearLegacyRewardState(
-        legacyPrefs: SharedPreferences,
-        legacyExpirationKeys: List<String>
-    ) {
+    private fun clearLegacyRewardState(legacyPrefs: SharedPreferences) {
         val editor = legacyPrefs.edit().remove(LEGACY_KEY_BUTTON_COUNT)
-        legacyExpirationKeys.forEach(editor::remove)
         editor.commit()
     }
 
@@ -172,6 +161,7 @@ object AppPrefs {
     }
 
     fun getButtonCount(context: Context): Int {
+        // 기존에 2개만 쓰던 사용자는 3개가 되고(손해 없음), 4개 이상 쓰던 사용자는 개수·배치·패키지가 그대로 유지됨
         val count = rewardPreferences(context).getInt(KEY_REWARDED_BUTTON_COUNT, DEFAULT_BUTTON_COUNT)
         return count.coerceAtLeast(DEFAULT_BUTTON_COUNT)
     }
@@ -182,7 +172,7 @@ object AppPrefs {
 
     fun addFreeButton(context: Context): Int {
         val currentCount = getButtonCount(context)
-        if (currentCount < MAX_FREE_BUTTON_COUNT) {
+        if (currentCount < DEFAULT_BUTTON_COUNT) {
             val newCount = currentCount + 1
             setButtonCount(context, newCount)
             return newCount
@@ -190,38 +180,15 @@ object AppPrefs {
         return currentCount
     }
 
-    fun getButtonExpiration(context: Context, index: Int): Long {
-        return rewardPreferences(context).getLong("$KEY_BUTTON_EXPIRATION$index", 0L)
-    }
-
-    fun isTimeEntitlementActive(expiration: Long, now: Long = System.currentTimeMillis()): Boolean {
-        return expiration > now
-    }
-
-    fun addRewardedButton(context: Context, expiration: Long): Int {
+    fun addRewardedButton(context: Context): Int {
         val prefs = rewardPreferences(context)
         val currentCount = getButtonCount(context)
-        val newCount = currentCount + 1
-        prefs.edit()
-            .putInt(KEY_REWARDED_BUTTON_COUNT, newCount)
-            .putLong("$KEY_BUTTON_EXPIRATION$currentCount", expiration)
-            .apply()
-        return newCount
-    }
-
-    fun setButtonExpiration(context: Context, index: Int, expiration: Long) {
-        rewardPreferences(context).edit().putLong("$KEY_BUTTON_EXPIRATION$index", expiration).apply()
-    }
-
-    fun extendButtonExpiration(context: Context, index: Int) {
-        val prefs = rewardPreferences(context)
-        val now = System.currentTimeMillis()
-        val extensionMillis = 120L * 60 * 60 * 1000 // 120 hours per ad
-        val maxLimitMillis = 120L * 60 * 60 * 1000 // 120 hours cap from now
-        val currentExp = prefs.getLong("$KEY_BUTTON_EXPIRATION$index", now)
-        val baseTime = if (currentExp > now) currentExp else now
-        val newExp = (baseTime + extensionMillis).coerceAtMost(now + maxLimitMillis)
-        prefs.edit().putLong("$KEY_BUTTON_EXPIRATION$index", newExp).apply()
+        if (currentCount < MAX_FREE_BUTTON_COUNT) {
+            val newCount = currentCount + 1
+            prefs.edit().putInt(KEY_REWARDED_BUTTON_COUNT, newCount).apply()
+            return newCount
+        }
+        return currentCount
     }
 
     fun isEnabled(context: Context, index: Int): Boolean {
@@ -248,14 +215,12 @@ object AppPrefs {
             val nextY = prefs.getInt("$KEY_BUTTON_Y${i + 1}", 100)
             val nextCounter = prefs.getInt("$KEY_COUNTER${i + 1}", 0)
             val nextEnabled = prefs.getBoolean("$KEY_BUTTON_ENABLED${i + 1}", true)
-            val nextExp = rewardPrefs.getLong("$KEY_BUTTON_EXPIRATION${i + 1}", 0L)
 
             editor.putString("$KEY_BUTTON_PACKAGE$i", nextPkg)
             editor.putInt("$KEY_BUTTON_X$i", nextX)
             editor.putInt("$KEY_BUTTON_Y$i", nextY)
             editor.putInt("$KEY_COUNTER$i", nextCounter)
             editor.putBoolean("$KEY_BUTTON_ENABLED$i", nextEnabled)
-            rewardEditor.putLong("$KEY_BUTTON_EXPIRATION$i", nextExp)
         }
 
         editor.remove("$KEY_BUTTON_PACKAGE${count - 1}")
@@ -263,7 +228,6 @@ object AppPrefs {
         editor.remove("$KEY_BUTTON_Y${count - 1}")
         editor.remove("$KEY_COUNTER${count - 1}")
         editor.remove("$KEY_BUTTON_ENABLED${count - 1}")
-        rewardEditor.remove("$KEY_BUTTON_EXPIRATION${count - 1}")
 
         editor.apply()
         rewardEditor.putInt(KEY_REWARDED_BUTTON_COUNT, count - 1).apply()
@@ -395,7 +359,6 @@ object AppPrefs {
             val group: Int,
             val posX: Int,
             val posY: Int,
-            val expiration: Long,
             val counter: Int
         )
 
@@ -409,7 +372,6 @@ object AppPrefs {
                     group = getButtonGroup(context, i),
                     posX = pos.first,
                     posY = pos.second,
-                    expiration = getButtonExpiration(context, i),
                     counter = getCounter(context, i)
                 )
             )
@@ -424,7 +386,6 @@ object AppPrefs {
             setEnabled(context, i, b.enabled)
             setButtonGroup(context, i, b.group)
             setPosition(context, i, b.posX, b.posY)
-            setButtonExpiration(context, i, b.expiration)
             setCounter(context, i, b.counter)
         }
     }

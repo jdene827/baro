@@ -15,7 +15,6 @@ class AppPrefsMigrationTest {
         val legacy = FakePreferences(
             mapOf(
                 "button_count" to (5 as Any),
-                "button_expiration_3" to 1234L,
                 "button_size" to (160 as Any)
             )
         )
@@ -26,7 +25,6 @@ class AppPrefsMigrationTest {
         AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, installType)
 
         assertEquals(5, legacy.values["button_count"])
-        assertEquals(1234L, legacy.values["button_expiration_3"])
         assertEquals(160, legacy.values["button_size"])
         assertTrue(rewards.values.isEmpty())
     }
@@ -36,7 +34,6 @@ class AppPrefsMigrationTest {
         val legacy = FakePreferences(
             mapOf(
                 "button_count" to (5 as Any),
-                "button_expiration_3" to 1234L,
                 "button_size" to (160 as Any)
             )
         )
@@ -45,17 +42,14 @@ class AppPrefsMigrationTest {
         AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
 
         assertEquals(5, legacy.values["button_count"])
-        assertEquals(1234L, legacy.values["button_expiration_3"])
         assertFalse(rewards.values.containsKey("reward_state_migrated"))
 
         rewards.failCommitAt = null
         AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
 
         assertEquals(5, rewards.values["rewarded_button_count"])
-        assertEquals(1234L, rewards.values["button_expiration_3"])
         assertEquals(true, rewards.values["reward_state_migrated"])
         assertFalse(legacy.values.containsKey("button_count"))
-        assertFalse(legacy.values.containsKey("button_expiration_3"))
         assertEquals(160, legacy.values["button_size"])
     }
 
@@ -64,7 +58,6 @@ class AppPrefsMigrationTest {
         val legacy = FakePreferences(
             mapOf(
                 "button_count" to (4 as Any),
-                "button_expiration_3" to 9876L,
                 "button_size" to (180 as Any)
             )
         )
@@ -73,10 +66,8 @@ class AppPrefsMigrationTest {
         AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
 
         assertEquals(4, rewards.values["rewarded_button_count"])
-        assertEquals(9876L, rewards.values["button_expiration_3"])
         assertEquals(true, rewards.values["reward_state_migrated"])
         assertFalse(legacy.values.containsKey("button_count"))
-        assertFalse(legacy.values.containsKey("button_expiration_3"))
         assertEquals(180, legacy.values["button_size"])
     }
 
@@ -85,7 +76,6 @@ class AppPrefsMigrationTest {
         val legacy = FakePreferences(
             mapOf(
                 "button_count" to (9 as Any),
-                "button_expiration_3" to 999L,
                 "button_size" to (140 as Any)
             )
         )
@@ -93,11 +83,9 @@ class AppPrefsMigrationTest {
 
         AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, false)
 
-        assertEquals(2, rewards.values["rewarded_button_count"])
+        assertEquals(3, rewards.values["rewarded_button_count"])
         assertEquals(true, rewards.values["reward_state_migrated"])
-        assertFalse(rewards.values.containsKey("button_expiration_3"))
         assertFalse(legacy.values.containsKey("button_count"))
-        assertFalse(legacy.values.containsKey("button_expiration_3"))
         assertEquals(140, legacy.values["button_size"])
     }
 
@@ -105,8 +93,7 @@ class AppPrefsMigrationTest {
     fun markerCommitFailureKeepsSourceAndRetryOnlyCleansIt() {
         val legacy = FakePreferences(
             mapOf(
-                "button_count" to (6 as Any),
-                "button_expiration_3" to 555L
+                "button_count" to (6 as Any)
             )
         )
         val rewards = FakePreferences(failCommitAt = 2)
@@ -114,7 +101,6 @@ class AppPrefsMigrationTest {
         AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
 
         assertEquals(6, rewards.values["rewarded_button_count"])
-        assertEquals(555L, rewards.values["button_expiration_3"])
         assertEquals(6, legacy.values["button_count"])
 
         rewards.failCommitAt = null
@@ -122,15 +108,13 @@ class AppPrefsMigrationTest {
 
         assertEquals(6, rewards.values["rewarded_button_count"])
         assertFalse(legacy.values.containsKey("button_count"))
-        assertFalse(legacy.values.containsKey("button_expiration_3"))
     }
 
     @Test
     fun completedMigrationDoesNotImportLegacyValuesAgain() {
         val legacy = FakePreferences(
             mapOf(
-                "button_count" to (8 as Any),
-                "button_expiration_7" to 777L
+                "button_count" to (8 as Any)
             )
         )
         val rewards = FakePreferences(
@@ -144,7 +128,18 @@ class AppPrefsMigrationTest {
 
         assertEquals(4, rewards.values["rewarded_button_count"])
         assertFalse(legacy.values.containsKey("button_count"))
-        assertFalse(legacy.values.containsKey("button_expiration_7"))
+    }
+
+    @Test
+    fun existingUpgradeKeepsLegacyButtonCount() {
+        val legacy = FakePreferences(mapOf("button_count" to (7 as Any)))
+        val rewards = FakePreferences()
+
+        AppPrefs.migrateLegacyRewardState(rewards.preferences, legacy.preferences, true)
+
+        assertEquals(7, rewards.values["rewarded_button_count"])
+        assertEquals(true, rewards.values["reward_state_migrated"])
+        assertFalse(legacy.values.containsKey("button_count"))
     }
 
     private class FakePreferences(
