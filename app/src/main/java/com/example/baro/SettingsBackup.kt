@@ -47,7 +47,7 @@ object SettingsBackup {
         root.put("appVersionName", versionName)
 
         val settings = JSONObject()
-        settings.put("language", AppPrefs.getLanguage(context))
+        settings.put("language", AppPrefs.getLanguageMode(context))
         settings.put("buttonSize", AppPrefs.getSize(context))
         settings.put("transparencyAlpha", AppPrefs.getTransparencyAlpha(context).toDouble())
         settings.put("positionLocked", AppPrefs.isPositionLocked(context))
@@ -132,7 +132,7 @@ object SettingsBackup {
 
         // 1. Language
         val lang = settings.optString("language", "")
-        val validLang = if (lang == "ko" || lang == "en") lang else null
+        val validLang = if (lang == "ko" || lang == "en" || lang == "auto") lang else null
 
         // 2. Button Size
         val hasButtonSize = settings.has("buttonSize")

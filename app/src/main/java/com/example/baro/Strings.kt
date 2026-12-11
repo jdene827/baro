@@ -4,7 +4,11 @@ import android.content.Context
 
 object Strings {
     fun get(context: Context, key: String, overrideLang: String? = null): String {
-        val lang = overrideLang ?: AppPrefs.getLanguage(context)
+        val lang = if (overrideLang.isNullOrEmpty() || overrideLang == "auto") {
+            AppPrefs.getLanguage(context)
+        } else {
+            overrideLang
+        }
         return if (lang == "en") en[key] ?: (ko[key] ?: key) else ko[key] ?: key
     }
 
@@ -13,6 +17,9 @@ object Strings {
         "badge_text" to "바로",
         "app_description" to "플로팅 퀵 버튼",
         "language_label" to "언어 설정 (Language)",
+        "language_auto" to "🌐 자동",
+        "language_auto_ko" to "자동 · 한국어",
+        "language_auto_en" to "자동 · English",
         "running" to "▶ 실행 중 (중지하려면 터치)",
         "stopped" to "⏸ 멈춤 (시작하려면 터치)",
         "go_home" to "🏠 홈 화면으로 가기",
@@ -145,6 +152,9 @@ object Strings {
         "badge_text" to "BARO",
         "app_description" to "Floating Quick Buttons",
         "language_label" to "Language Setting",
+        "language_auto" to "🌐 Auto",
+        "language_auto_ko" to "Auto · Korean",
+        "language_auto_en" to "Auto · English",
         "running" to "▶ Running (Tap to stop)",
         "stopped" to "⏸ Stopped (Tap to start)",
         "go_home" to "🏠 Go to Home Screen",
