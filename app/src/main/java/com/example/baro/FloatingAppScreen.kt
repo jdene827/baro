@@ -580,15 +580,16 @@ fun FloatingAppScreen() {
                 shape = RoundedCornerShape(24.dp),
                 color = IOSCardBackground,
                 border = BorderStroke(1.dp, IOSCardBorder),
+                // 360dp 폰 기준: 360 - 좌우 12 - 내부 좌우 16x2 = 304dp 로 300dp 광고가 잘리지 않는다
                 modifier = Modifier
+                    .padding(horizontal = 12.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
+                        .padding(16.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
                     Text(
@@ -618,28 +619,54 @@ fun FloatingAppScreen() {
                     Spacer(modifier = Modifier.height(24.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = { showExitDialog = false }) {
-                            Text(
-                                text = Strings.get(context, "cancel", currentLang),
-                                color = IOSBlue,
-                                fontWeight = FontWeight.Bold
-                            )
+                        Surface(
+                            onClick = { showExitDialog = false },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF2C2C2E),
+                            border = BorderStroke(1.dp, IOSCardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = Strings.get(context, "cancel", currentLang),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = {
-                            showExitDialog = false
-                            val serviceIntent = Intent(context, FloatingOverlayService::class.java)
-                            context.stopService(serviceIntent)
-                            (context as? Activity)?.finish()
-                        }) {
-                            Text(
-                                text = Strings.get(context, "exit_btn", currentLang),
-                                color = IOSRed,
-                                fontWeight = FontWeight.Bold
-                            )
+                        Surface(
+                            onClick = {
+                                showExitDialog = false
+                                val serviceIntent = Intent(context, FloatingOverlayService::class.java)
+                                context.stopService(serviceIntent)
+                                (context as? Activity)?.finish()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = IOSRed,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = Strings.get(context, "exit_btn", currentLang),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
