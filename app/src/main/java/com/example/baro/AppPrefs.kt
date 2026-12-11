@@ -215,12 +215,14 @@ object AppPrefs {
             val nextY = prefs.getInt("$KEY_BUTTON_Y${i + 1}", 100)
             val nextCounter = prefs.getInt("$KEY_COUNTER${i + 1}", 0)
             val nextEnabled = prefs.getBoolean("$KEY_BUTTON_ENABLED${i + 1}", true)
+            val nextGroup = prefs.getInt("$KEY_BUTTON_GROUP${i + 1}", 1)
 
             editor.putString("$KEY_BUTTON_PACKAGE$i", nextPkg)
             editor.putInt("$KEY_BUTTON_X$i", nextX)
             editor.putInt("$KEY_BUTTON_Y$i", nextY)
             editor.putInt("$KEY_COUNTER$i", nextCounter)
             editor.putBoolean("$KEY_BUTTON_ENABLED$i", nextEnabled)
+            editor.putInt("$KEY_BUTTON_GROUP$i", nextGroup)
         }
 
         editor.remove("$KEY_BUTTON_PACKAGE${count - 1}")
@@ -228,6 +230,7 @@ object AppPrefs {
         editor.remove("$KEY_BUTTON_Y${count - 1}")
         editor.remove("$KEY_COUNTER${count - 1}")
         editor.remove("$KEY_BUTTON_ENABLED${count - 1}")
+        editor.remove("$KEY_BUTTON_GROUP${count - 1}")
 
         editor.apply()
         rewardEditor.putInt(KEY_REWARDED_BUTTON_COUNT, count - 1).apply()

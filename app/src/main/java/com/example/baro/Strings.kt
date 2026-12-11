@@ -72,8 +72,8 @@ object Strings {
         "move_down" to "▼ 아래로",
         "drag_reorder_hint" to "≡ 꾹 눌러서 이동",
         "free_add" to "➕ 버튼 추가 (무료: ",
-        "ad_add" to "📺 광고 시청하고 새 버튼 추가 (+1개)",
-        "ad_add_hint" to "4번째 버튼부터는 광고를 보고 추가할 수 있어요",
+        "ad_add" to "📺 광고 1회 시청하고 버튼 추가 · 영구 사용",
+        "ad_add_hint" to "4번째 버튼부터는 광고 1회로 추가하면 계속(영구) 사용할 수 있어요",
         "ad_add_loading" to "새 버튼 추가 광고 로딩 중...",
         "select_app" to "앱 선택",
         "select_action" to "기능 선택",
@@ -143,7 +143,19 @@ object Strings {
         "picker_action_subtitle" to "버튼에 넣을 기능이나 앱을 고르세요",
         "picker_app_subtitle" to "검색해서 바로 지정할 수 있어요",
         "apps_loading" to "앱 목록을 불러오는 중...",
-        "apps_empty" to "검색 결과가 없습니다"
+        "apps_empty" to "검색 결과가 없습니다",
+        "tab_buttons" to "버튼",
+        "tab_settings" to "설정",
+        "setting_size_title" to "플로팅 버튼 크기",
+        "setting_transparency_title" to "버튼 투명도 조절",
+        "setting_lock_title" to "버튼 위치 잠금",
+        "setting_permissions_title" to "권한 상태",
+        "camera_permission_label" to "카메라 권한",
+        "camera_permission_ok" to "허용됨",
+        "camera_permission_denied" to "미허용 (후레시 등에 필요)",
+        "overlay_permission_label" to "오버레이 권한",
+        "overlay_permission_ok" to "허용됨",
+        "overlay_permission_denied" to "미허용"
     )
 
     private val en = mapOf(
@@ -206,8 +218,8 @@ object Strings {
         "move_down" to "▼ Down",
         "drag_reorder_hint" to "≡ Long press to move",
         "free_add" to "➕ Add Button (Free: ",
-        "ad_add" to "📺 Watch Ad & Add Button (+1)",
-        "ad_add_hint" to "From the 4th button, watch an ad to add",
+        "ad_add" to "📺 Watch 1 ad & add a button · yours for good",
+        "ad_add_hint" to "From the 4th button, one ad adds a button you keep for good",
         "ad_add_loading" to "Loading new button ad...",
         "select_app" to "Select App",
         "select_action" to "Select Action",
@@ -277,6 +289,18 @@ object Strings {
         "picker_action_subtitle" to "Choose an action or an installed app for this button",
         "picker_app_subtitle" to "Search and assign directly",
         "apps_loading" to "Loading installed apps...",
-        "apps_empty" to "No apps found"
+        "apps_empty" to "No apps found",
+        "tab_buttons" to "Buttons",
+        "tab_settings" to "Settings",
+        "setting_size_title" to "Button Size",
+        "setting_transparency_title" to "Transparency",
+        "setting_lock_title" to "Position Lock",
+        "setting_permissions_title" to "Permissions",
+        "camera_permission_label" to "Camera Permission",
+        "camera_permission_ok" to "Granted",
+        "camera_permission_denied" to "Denied (Needed for flashlight)",
+        "overlay_permission_label" to "Overlay Permission",
+        "overlay_permission_ok" to "Granted",
+        "overlay_permission_denied" to "Denied"
     )
 }
