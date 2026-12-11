@@ -17,4 +17,6 @@ local.properties
 .agentbridge/
 *.jks
 *.keystore
+# 디버그 테스트 APK 서명을 고정하기 위해 의도적으로 커밋하는 키
+!app/debug.keystore
 AppData/

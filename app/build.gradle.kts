@@ -35,6 +35,15 @@ android {
     }
 
     signingConfigs {
+        // 디버그 빌드는 저장소에 커밋한 고정 키(app/debug.keystore)로 서명한다.
+        // 빌드 머신마다 키가 새로 생겨 APK 서명이 바뀌는 일을 막기 위한 것으로,
+        // Play 업로드용 서명(internalTestRelease)과는 무관하다.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("internalTestUpload") {
             storeFile = file("baro-upload-key.jks")
             storePassword = internalTestStorePassword
@@ -59,6 +68,7 @@ android {
     buildTypes {
         debug {
             buildConfigField("boolean", "USE_TEST_ADS", "true")
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             isMinifyEnabled = true
