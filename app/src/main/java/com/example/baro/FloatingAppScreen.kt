@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -323,8 +322,6 @@ fun GoogleAdBanner(position: String) {
 fun FloatingAppScreen() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     var hasPermission by remember {
         mutableStateOf(
@@ -655,53 +652,27 @@ fun FloatingAppScreen() {
             )
         },
         bottomBar = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(IOSBackground)
+                    .navigationBarsPadding()
+            ) {
                 GoogleAdBanner("하단")
-                NavigationBar(
-                    containerColor = IOSCardBackground,
-                    tonalElevation = 0.dp
-                ) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = { Text("📱", fontSize = 20.sp) },
-                        label = { Text(Strings.get(context, "tab_buttons", currentLang)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            selectedTextColor = IOSBlue,
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary,
-                            indicatorColor = IOSCardBorder
-                        )
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { Text("⚙️", fontSize = 20.sp) },
-                        label = { Text(Strings.get(context, "tab_settings", currentLang)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            selectedTextColor = IOSBlue,
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary,
-                            indicatorColor = IOSCardBorder
-                        )
-                    )
-                }
             }
         }
-    ) { padding ->
-        Column(
+    ) { innerPadding ->
+        LazyColumn(
+            state = listState,
             modifier = Modifier
-                .padding(padding)
+                .padding(innerPadding)
                 .fillMaxSize()
                 .background(IOSBackground)
-                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (selectedTab == 0) {
-                if (!hasPermission) {
+            if (!hasPermission) {
+                item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = IOSRed.copy(alpha = 0.2f),
@@ -741,7 +712,9 @@ fun FloatingAppScreen() {
                         }
                     }
                 }
+            }
 
+            item {
                 Surface(
                     onClick = {
                         val serviceIntent = Intent(context, FloatingOverlayService::class.java)
@@ -777,7 +750,9 @@ fun FloatingAppScreen() {
                         )
                     }
                 }
+            }
 
+            item {
                 Surface(
                     onClick = {
                         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
@@ -799,7 +774,9 @@ fun FloatingAppScreen() {
                         )
                     }
                 }
+            }
 
+            item {
                 val countLabel = if (currentLang == "en") {
                     "${Strings.get(context, "button_settings", currentLang)} (${buttonCount})"
                 } else {
@@ -811,423 +788,408 @@ fun FloatingAppScreen() {
                     color = IOSSubText,
                     modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                 )
+            }
 
-                LazyColumn(
-                    state = listState,
+            items(buttonCount, key = { it }) { index ->
+                val isBeingDragged = draggedIndex == index
+                val offsetY = if (isBeingDragged) draggingOffsetY else 0f
+
+                ButtonRowItem(
+                    index = index,
+                    pkg = buttonPackages.getOrNull(index),
+                    isEnabled = buttonEnabledStates.getOrNull(index) ?: true,
+                    canDelete = buttonCount > 1,
+                    refreshTrigger = refreshTrigger,
+                    currentLang = currentLang,
+                    isDragging = isBeingDragged,
+                    dragOffsetY = offsetY,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(buttonCount, key = { it }) { index ->
-                        val isBeingDragged = draggedIndex == index
-                        val offsetY = if (isBeingDragged) draggingOffsetY else 0f
-
-                        ButtonRowItem(
-                            index = index,
-                            pkg = buttonPackages.getOrNull(index),
-                            isEnabled = buttonEnabledStates.getOrNull(index) ?: true,
-                            canDelete = buttonCount > 1,
-                            refreshTrigger = refreshTrigger,
-                            currentLang = currentLang,
-                            isDragging = isBeingDragged,
-                            dragOffsetY = offsetY,
-                            modifier = Modifier
-                                .zIndex(if (isBeingDragged) 10f else 1f)
-                                .graphicsLayer {
-                                    translationY = offsetY
-                                    scaleX = if (isBeingDragged) 1.02f else 1f
-                                    scaleY = if (isBeingDragged) 1.02f else 1f
-                                }
-                                .pointerInput(index) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            draggedIndex = index
-                                            draggingOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            draggingOffsetY += dragAmount.y
-
-                                            val current = draggedIndex ?: return@detectDragGesturesAfterLongPress
-                                            val cardH = cardHeightPx + 10.dp.toPx()
-
-                                            if (draggingOffsetY < -cardH * 0.45f && current > 0) {
-                                                val target = current - 1
-                                                AppPrefs.moveButton(context, current, target)
-                                                buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
-                                                buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
-                                                draggedIndex = target
-                                                draggingOffsetY += cardH
-                                                refreshTrigger++
-                                            } else if (draggingOffsetY > cardH * 0.45f && current < buttonCount - 1) {
-                                                val target = current + 1
-                                                AppPrefs.moveButton(context, current, target)
-                                                buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
-                                                buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
-                                                draggedIndex = target
-                                                draggingOffsetY -= cardH
-                                                refreshTrigger++
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            draggedIndex = null
-                                            draggingOffsetY = 0f
-                                            updateServiceButtons(context)
-                                        },
-                                        onDragCancel = {
-                                            draggedIndex = null
-                                            draggingOffsetY = 0f
-                                            updateServiceButtons(context)
-                                        }
-                                    )
+                        .zIndex(if (isBeingDragged) 10f else 1f)
+                        .graphicsLayer {
+                            translationY = offsetY
+                            scaleX = if (isBeingDragged) 1.02f else 1f
+                            scaleY = if (isBeingDragged) 1.02f else 1f
+                        }
+                        .pointerInput(index) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    draggedIndex = index
+                                    draggingOffsetY = 0f
                                 },
-                            onSelectClick = { selectedButtonIndex = index },
-                            onToggleEnabled = { enabled ->
-                                AppPrefs.setEnabled(context, index, enabled)
-                                buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
-                                updateServiceButtons(context)
-                            },
-                            onDeleteClick = {
-                                AppPrefs.deleteButton(context, index)
-                                buttonCount = AppPrefs.getButtonCount(context)
-                                buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
-                                buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
-                                refreshTrigger++
-                                updateServiceButtons(context)
-                            }
-                        )
-                    }
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    draggingOffsetY += dragAmount.y
 
-                    item {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        if (buttonCount < 3) {
-                            Surface(
-                                onClick = {
-                                    val newCount = AppPrefs.addFreeButton(context)
-                                    buttonCount = newCount
-                                    buttonPackages = List(newCount) { i -> AppPrefs.getPackage(context, i) }
-                                    buttonEnabledStates = List(newCount) { i -> AppPrefs.isEnabled(context, i) }
-                                    refreshTrigger++
+                                    val current = draggedIndex ?: return@detectDragGesturesAfterLongPress
+                                    val cardH = cardHeightPx + 10.dp.toPx()
+
+                                    if (draggingOffsetY < -cardH * 0.45f && current > 0) {
+                                        val target = current - 1
+                                        AppPrefs.moveButton(context, current, target)
+                                        buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                        buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+                                        draggedIndex = target
+                                        draggingOffsetY += cardH
+                                        refreshTrigger++
+                                    } else if (draggingOffsetY > cardH * 0.45f && current < buttonCount - 1) {
+                                        val target = current + 1
+                                        AppPrefs.moveButton(context, current, target)
+                                        buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                        buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+                                        draggedIndex = target
+                                        draggingOffsetY -= cardH
+                                        refreshTrigger++
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggedIndex = null
+                                    draggingOffsetY = 0f
                                     updateServiceButtons(context)
                                 },
-                                shape = RoundedCornerShape(18.dp),
-                                color = IOSBlue,
-                                modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Text(
-                                        text = "${Strings.get(context, "free_add", currentLang)}${buttonCount}/3)",
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
-                                    )
+                                onDragCancel = {
+                                    draggedIndex = null
+                                    draggingOffsetY = 0f
+                                    updateServiceButtons(context)
                                 }
-                            }
-                        } else if (buttonCount < 10) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = Strings.get(context, "ad_add_hint", currentLang),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = AccentCyan,
-                                    modifier = Modifier.padding(start = 4.dp)
-                                )
-                                Surface(
-                                    onClick = {
-                                        if (isWatchingAd) return@Surface
-                                        isWatchingAd = true
-                                        showRewardedAd(
-                                            context = context,
-                                            onRewardEarned = {
-                                                val newCount = AppPrefs.addRewardedButton(context)
-                                                buttonCount = newCount
-                                                buttonPackages = List(newCount) { i -> AppPrefs.getPackage(context, i) }
-                                                buttonEnabledStates = List(newCount) { i -> AppPrefs.isEnabled(context, i) }
-                                            },
-                                            onAdClosed = {
-                                                isWatchingAd = false
-                                                refreshTrigger++
-                                                updateServiceButtons(context)
-                                            }
-                                        )
+                            )
+                        },
+                    onSelectClick = { selectedButtonIndex = index },
+                    onToggleEnabled = { enabled ->
+                        AppPrefs.setEnabled(context, index, enabled)
+                        buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+                        updateServiceButtons(context)
+                    },
+                    onDeleteClick = {
+                        AppPrefs.deleteButton(context, index)
+                        buttonCount = AppPrefs.getButtonCount(context)
+                        buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                        buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
+                        refreshTrigger++
+                        updateServiceButtons(context)
+                    }
+                )
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(2.dp))
+                if (buttonCount < 3) {
+                    Surface(
+                        onClick = {
+                            val newCount = AppPrefs.addFreeButton(context)
+                            buttonCount = newCount
+                            buttonPackages = List(newCount) { i -> AppPrefs.getPackage(context, i) }
+                            buttonEnabledStates = List(newCount) { i -> AppPrefs.isEnabled(context, i) }
+                            refreshTrigger++
+                            updateServiceButtons(context)
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        color = IOSBlue,
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Text(
+                                text = "${Strings.get(context, "free_add", currentLang)}${buttonCount}/3)",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
+                        }
+                    }
+                } else if (buttonCount < 10) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "ad_add_hint", currentLang),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = AccentCyan,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                        Surface(
+                            onClick = {
+                                if (isWatchingAd) return@Surface
+                                isWatchingAd = true
+                                showRewardedAd(
+                                    context = context,
+                                    onRewardEarned = {
+                                        val newCount = AppPrefs.addRewardedButton(context)
+                                        buttonCount = newCount
+                                        buttonPackages = List(newCount) { i -> AppPrefs.getPackage(context, i) }
+                                        buttonEnabledStates = List(newCount) { i -> AppPrefs.isEnabled(context, i) }
                                     },
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = IOSIndigo,
-                                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Text(
-                                            text = Strings.get(context, "ad_add", currentLang),
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = Color.White
-                                        )
+                                    onAdClosed = {
+                                        isWatchingAd = false
+                                        refreshTrigger++
+                                        updateServiceButtons(context)
                                     }
-                                }
+                                )
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            color = IOSIndigo,
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = Strings.get(context, "ad_add", currentLang),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
                             }
                         }
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            }
+
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = IOSCardBackground,
-                            border = BorderStroke(1.dp, IOSCardBorder),
-                            modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "setting_size_title", currentLang),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = Strings.get(context, "setting_size_title", currentLang),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Slider(
-                                        value = buttonSizeVal.toFloat(),
-                                        onValueChange = {
-                                            buttonSizeVal = it.toInt()
-                                            AppPrefs.setSize(context, buttonSizeVal)
-                                            if (isServiceRunning(context, FloatingOverlayService::class.java)) {
-                                                val intent = Intent(context, FloatingOverlayService::class.java).apply {
-                                                    action = FloatingOverlayService.ACTION_UPDATE_SIZE
-                                                }
-                                                context.startService(intent)
-                                            }
-                                        },
-                                        valueRange = 100f..200f,
-                                        steps = 4,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "${buttonSizeVal}px",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            Slider(
+                                value = buttonSizeVal.toFloat(),
+                                onValueChange = {
+                                    buttonSizeVal = it.toInt()
+                                    AppPrefs.setSize(context, buttonSizeVal)
+                                    if (isServiceRunning(context, FloatingOverlayService::class.java)) {
+                                        val intent = Intent(context, FloatingOverlayService::class.java).apply {
+                                            action = FloatingOverlayService.ACTION_UPDATE_SIZE
+                                        }
+                                        context.startService(intent)
+                                    }
+                                },
+                                valueRange = 100f..200f,
+                                steps = 4,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${buttonSizeVal}px",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
+                }
+            }
 
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = IOSCardBackground,
-                            border = BorderStroke(1.dp, IOSCardBorder),
-                            modifier = Modifier.fillMaxWidth()
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "setting_transparency_title", currentLang),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = Strings.get(context, "setting_transparency_title", currentLang),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Slider(
-                                        value = transparencyAlpha,
-                                        onValueChange = {
-                                            transparencyAlpha = it
-                                            AppPrefs.setTransparencyAlpha(context, transparencyAlpha)
-                                            if (isServiceRunning(context, FloatingOverlayService::class.java)) {
-                                                val intent = Intent(context, FloatingOverlayService::class.java).apply {
-                                                    action = FloatingOverlayService.ACTION_UPDATE_SETTINGS
-                                                }
-                                                context.startService(intent)
-                                            }
-                                        },
-                                        valueRange = 0.2f..1.0f,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "${(transparencyAlpha * 100).toInt()}%",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            Slider(
+                                value = transparencyAlpha,
+                                onValueChange = {
+                                    transparencyAlpha = it
+                                    AppPrefs.setTransparencyAlpha(context, transparencyAlpha)
+                                    if (isServiceRunning(context, FloatingOverlayService::class.java)) {
+                                        val intent = Intent(context, FloatingOverlayService::class.java).apply {
+                                            action = FloatingOverlayService.ACTION_UPDATE_SETTINGS
+                                        }
+                                        context.startService(intent)
+                                    }
+                                },
+                                valueRange = 0.2f..1.0f,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${(transparencyAlpha * 100).toInt()}%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
+                }
+            }
 
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = IOSCardBackground,
-                            border = BorderStroke(1.dp, IOSCardBorder),
-                            modifier = Modifier.fillMaxWidth()
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = Strings.get(context, "setting_lock_title", currentLang),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
+                        }
+                        Switch(
+                            checked = isPositionLocked,
+                            onCheckedChange = {
+                                isPositionLocked = it
+                                AppPrefs.setPositionLocked(context, it)
+                                if (isServiceRunning(context, FloatingOverlayService::class.java)) {
+                                    val intent = Intent(context, FloatingOverlayService::class.java).apply {
+                                        action = FloatingOverlayService.ACTION_UPDATE_SETTINGS
+                                    }
+                                    context.startService(intent)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = IOSGreen,
+                                uncheckedThumbColor = Color.White,
+                                uncheckedTrackColor = IOSCardBorder
+                            )
+                        )
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "setting_permissions_title", currentLang),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Text(
+                                text = Strings.get(context, "overlay_permission_label", currentLang),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = IOSSubText
+                            )
+                            Text(
+                                text = if (hasPermission) Strings.get(context, "overlay_permission_ok", currentLang) else Strings.get(context, "overlay_permission_denied", currentLang),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (hasPermission) IOSGreen else IOSRed
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = Strings.get(context, "camera_permission_label", currentLang),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = IOSSubText
+                            )
+                            Text(
+                                text = if (hasCameraPermission) Strings.get(context, "camera_permission_ok", currentLang) else Strings.get(context, "camera_permission_denied", currentLang),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (hasCameraPermission) IOSGreen else IOSRed
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "backup_title", currentLang),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = Strings.get(context, "backup_desc", currentLang),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = IOSSubText
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                onClick = {
+                                    exportLauncher.launch(SettingsBackup.suggestFileName(currentLang))
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = IOSBlue,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Text(
-                                        text = Strings.get(context, "setting_lock_title", currentLang),
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        text = Strings.get(context, "backup_export", currentLang),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                         color = Color.White
                                     )
                                 }
-                                Switch(
-                                    checked = isPositionLocked,
-                                    onCheckedChange = {
-                                        isPositionLocked = it
-                                        AppPrefs.setPositionLocked(context, it)
-                                        if (isServiceRunning(context, FloatingOverlayService::class.java)) {
-                                            val intent = Intent(context, FloatingOverlayService::class.java).apply {
-                                                action = FloatingOverlayService.ACTION_UPDATE_SETTINGS
-                                            }
-                                            context.startService(intent)
-                                        }
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = IOSGreen,
-                                        uncheckedThumbColor = Color.White,
-                                        uncheckedTrackColor = IOSCardBorder
-                                    )
-                                )
                             }
-                        }
-                    }
-
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = IOSCardBackground,
-                            border = BorderStroke(1.dp, IOSCardBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = Strings.get(context, "setting_permissions_title", currentLang),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = Strings.get(context, "overlay_permission_label", currentLang),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = IOSSubText
-                                    )
-                                    Text(
-                                        text = if (hasPermission) Strings.get(context, "overlay_permission_ok", currentLang) else Strings.get(context, "overlay_permission_denied", currentLang),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = if (hasPermission) IOSGreen else IOSRed
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = Strings.get(context, "camera_permission_label", currentLang),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = IOSSubText
-                                    )
-                                    Text(
-                                        text = if (hasCameraPermission) Strings.get(context, "camera_permission_ok", currentLang) else Strings.get(context, "camera_permission_denied", currentLang),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = if (hasCameraPermission) IOSGreen else IOSRed
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = IOSCardBackground,
-                            border = BorderStroke(1.dp, IOSCardBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
+                            Surface(
+                                onClick = {
+                                    importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = IOSCardBorder,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .weight(1f)
+                                    .height(46.dp)
                             ) {
-                                Text(
-                                    text = Strings.get(context, "backup_title", currentLang),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = Strings.get(context, "backup_desc", currentLang),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = IOSSubText
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Surface(
-                                        onClick = {
-                                            exportLauncher.launch(SettingsBackup.suggestFileName(currentLang))
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = IOSBlue,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(46.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                            Text(
-                                                text = Strings.get(context, "backup_export", currentLang),
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = Color.White
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        onClick = {
-                                            importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = IOSCardBorder,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(46.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                            Text(
-                                                text = Strings.get(context, "backup_import", currentLang),
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = Color.White
-                                            )
-                                        }
-                                    }
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Text(
+                                        text = Strings.get(context, "backup_import", currentLang),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
                                 }
                             }
                         }
@@ -1787,7 +1749,7 @@ fun ButtonRowItem(
                 }
 
                 Switch(
-                    checked = isEnabled,
+                    checked = isisEnabled,
                     onCheckedChange = onToggleEnabled,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
