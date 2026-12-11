@@ -144,7 +144,11 @@ object Strings {
         "backup_import_limited" to "이 기기에서 쓸 수 있는 버튼 %1${'$'}d개까지만 불러왔어요. 남은 버튼은 광고로 추가할 수 있어요.",
         "backup_import_not_baro" to "바로 설정 파일이 아니에요.",
         "backup_import_newer" to "더 새 버전에서 만든 파일이에요. 앱을 업데이트해 주세요.",
-        "backup_import_fail" to "불러오지 못했어요. 파일을 확인해 주세요."
+        "backup_import_fail" to "불러오지 못했어요. 파일을 확인해 주세요.",
+        "picker_action_subtitle" to "버튼에 넣을 기능이나 앱을 고르세요",
+        "picker_app_subtitle" to "검색해서 바로 지정할 수 있어요",
+        "apps_loading" to "앱 목록을 불러오는 중...",
+        "apps_empty" to "검색 결과가 없습니다"
     )
 
     private val en = mapOf(
@@ -279,6 +283,10 @@ object Strings {
         "backup_import_limited" to "Only %1${'$'}d buttons could be restored on this device. Extra buttons can be unlocked with ads.",
         "backup_import_not_baro" to "This is not a BARO settings file.",
         "backup_import_newer" to "This file was made by a newer version. Please update the app.",
-        "backup_import_fail" to "Could not restore. Please check the file."
+        "backup_import_fail" to "Could not restore. Please check the file.",
+        "picker_action_subtitle" to "Choose an action or an installed app for this button",
+        "picker_app_subtitle" to "Search and assign directly",
+        "apps_loading" to "Loading installed apps...",
+        "apps_empty" to "No apps found"
     )
 }
