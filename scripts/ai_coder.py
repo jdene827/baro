@@ -33,6 +33,10 @@ import urllib.request
 
 DEFAULT_MODELS = "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite"
 
+# 추론(thinking) 토큰 예산. None 이면 thinkingConfig 를 보내지 않는다(모델 기본값).
+# 65536 출력 예산 중 추론이 대부분을 먹으면 마지막 파일이 잘리므로 낮게 고정한다.
+THINKING_BUDGET: int | None = 1024
+
 # 프롬프트에 넣을 소스 본문 총량(바이트). 파일 개수 제한은 두지 않습니다.
 # 2026-12-11: baro의 app/src 텍스트(약 267KB, 46개)는 전부 들어갑니다.
 PROMPT_BUDGET = 900_000
@@ -207,16 +211,21 @@ Rules for the answer:
 # --------------------------------------------------------------------------- Gemini
 
 
-def call_gemini(model: str, prompt: str, api_key: str) -> dict:
+def call_gemini(model: str, prompt: str, api_key: str, thinking_budget: int | None = None) -> dict:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    generation_config: dict = {
+        "responseMimeType": "application/json",
+        "temperature": 0.2,
+        "maxOutputTokens": 65536,
+    }
+    # 긴 파일(FloatingAppScreen.kt 66KB)을 통째로 돌려받아야 하는데, 추론(thinking) 토큰이
+    # maxOutputTokens 를 먹으면 JSON 이 중간에서 잘려 파싱에 실패한다(2026-12-11 2회 실패).
+    if thinking_budget is not None:
+        generation_config["thinkingConfig"] = {"thinkingBudget": thinking_budget}
     payload = json.dumps(
         {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "responseMimeType": "application/json",
-                "temperature": 0.2,
-                "maxOutputTokens": 65536,
-            },
+            "generationConfig": generation_config,
         }
     ).encode("utf-8")
     request = urllib.request.Request(
@@ -238,11 +247,28 @@ def ask_gemini(prompt: str, api_key: str, models: list[str]) -> tuple[dict, str]
             for attempt in range(1, 4):
                 try:
                     log(f"[{model}] 호출 시도 {attempt}")
-                    return call_gemini(model, prompt, api_key), model
+                    data = call_gemini(model, prompt, api_key, THINKING_BUDGET)
+                    reason = finish_reason(data)
+                    if reason == "MAX_TOKENS":
+                        log(f"[{model}] 시도 {attempt} — 출력 한도(MAX_TOKENS)로 잘렸습니다. 다시 시도합니다.")
+                        last_error = f"{model} → MAX_TOKENS"
+                        time.sleep(5 * attempt)
+                        continue
+                    return data, model
                 except urllib.error.HTTPError as error:
                     detail = error.read().decode("utf-8", "replace")
                     log(f"[{model}] 시도 {attempt} 실패 — HTTP {error.code}: {detail[:400]}")
                     last_error = f"{model} → HTTP {error.code}: {detail[:300]}"
+                    if error.code == 400 and THINKING_BUDGET is not None and "thinking" in detail.lower():
+                        log(f"[{model}] thinkingConfig 미지원 — 추론 예산 없이 다시 시도합니다.")
+                        try:
+                            data = call_gemini(model, prompt, api_key)
+                            if finish_reason(data) == "MAX_TOKENS":
+                                last_error = f"{model} → MAX_TOKENS"
+                                continue
+                            return data, model
+                        except Exception as retry_error:  # noqa: BLE001
+                            last_error = f"{model} → {type(retry_error).__name__}: {retry_error}"
                     if error.code in (400, 401, 403, 404):
                         break
                     time.sleep(5 * attempt)
@@ -251,6 +277,13 @@ def ask_gemini(prompt: str, api_key: str, models: list[str]) -> tuple[dict, str]
                     last_error = f"{model} → {type(error).__name__}: {error}"
                     time.sleep(5 * attempt)
     fail(f"Gemini 호출이 모두 실패했습니다. 마지막 오류 — {last_error}")
+
+
+def finish_reason(data: dict) -> str:
+    try:
+        return str(data["candidates"][0].get("finishReason") or "")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return ""
 
 
 def parse_answer(data: dict) -> dict:
@@ -265,7 +298,12 @@ def parse_answer(data: dict) -> dict:
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
-        fail("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500])
+        usage = data.get("usageMetadata") or {}
+        log(
+            "응답 진단 — finishReason=%s, 길이=%d bytes, usage=%s"
+            % (finish_reason(data) or "?", len(raw.encode("utf-8")), json.dumps(usage, ensure_ascii=False))
+        )
+        fail("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500] + "\n...\n" + raw[-800:])
 
 
 # --------------------------------------------------------------------------- 파일 쓰기
