@@ -8,6 +8,10 @@ GitHub 이슈(또는 `/ai` 댓글)의 요구사항대로 `app/src/**` 코드를 
 실행 환경(워크플로 `.github/workflows/ai-coder.yml`의 env):
   - GEMINI_API_KEY   : 저장소 Secrets (aistudio.google.com/apikey 무료 키)
   - GEMINI_MODELS    : (선택) 쉼표로 구분한 모델 폴백 목록
+  - OPENROUTER_API_KEY / GROQ_API_KEY / NVIDIA_API_KEY /
+    AI_FALLBACK_BASE_URL+AI_FALLBACK_API_KEY : (선택) 보조 AI 키. 있으면 Gemini 가
+      막혔을 때(429/503/타임아웃/잘림 2회 이상, 또는 Gemini 키 없음) 자동으로 넘어갑니다.
+      GitHub Models 추론 API 는 2026-07-30 종료되어 쓰지 않습니다.
   - ISSUE_NUMBER     : 처리할 이슈 번호
   - COMMENT_BODY     : (선택) `/ai` 댓글 본문 — 추가 지시로 함께 전달
   - GH_TOKEN         : gh CLI 인증 토큰 (워크플로가 GITHUB_TOKEN 전달)
@@ -100,6 +104,10 @@ def log(message: str) -> None:
 def fail(message: str, code: int = 1) -> "None":
     print(message, file=sys.stderr, flush=True)
     sys.exit(code)
+
+
+class AiError(RuntimeError):
+    """AI 호출·응답 실패. 다음 모델이나 보조 AI로 넘어갈 수 있는 오류."""
 
 
 def run(cmd: list[str], *, check: bool = True, capture: bool = False) -> str:
@@ -238,6 +246,7 @@ def call_gemini(model: str, prompt: str, api_key: str, thinking_budget: int | No
 
 
 def ask_gemini(prompt: str, api_key: str, models: list[str]) -> tuple[dict, str]:
+    """Gemini 를 순서대로 호출합니다. 모두 실패하면 AiError 를 올려 보조 AI로 넘깁니다."""
     last_error = "알 수 없는 오류"
     for round_no in range(2):
         if round_no:
@@ -279,7 +288,7 @@ def ask_gemini(prompt: str, api_key: str, models: list[str]) -> tuple[dict, str]
                     log(f"[{model}] 시도 {attempt} 실패 — {type(error).__name__}: {error}")
                     last_error = f"{model} → {type(error).__name__}: {error}"
                     time.sleep(5 * attempt)
-    fail(f"Gemini 호출이 모두 실패했습니다. 마지막 오류 — {last_error}")
+    raise AiError(f"Gemini 호출이 모두 실패했습니다. 마지막 오류 — {last_error}")
 
 
 def loads_tolerant(raw: str) -> dict:
@@ -305,28 +314,233 @@ def finish_reason(data: dict) -> str:
         return ""
 
 
-def parse_answer(data: dict) -> dict:
-    try:
-        raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except (KeyError, IndexError, TypeError):
-        fail("Gemini 응답에 텍스트가 없습니다: " + json.dumps(data, ensure_ascii=False)[:800])
+def parse_answer_text(raw: str) -> dict:
+    """모델이 돌려준 본문(JSON)을 읽습니다. Gemini·보조 AI 응답에 함께 씁니다."""
+    raw = raw.strip()
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[1] if "\n" in raw else raw
         if raw.rstrip().endswith("```"):
             raw = raw.rstrip()[:-3]
+    start, end = raw.find("{"), raw.rfind("}")
+    candidate = raw[start:end + 1] if start >= 0 and end > start else raw
+    for text in (raw, candidate):
+        try:
+            parsed = loads_tolerant(text)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    log("응답을 JSON으로 읽지 못했습니다(길이 %d bytes):\n%s\n...\n%s"
+        % (len(raw.encode("utf-8")), raw[:1200], raw[-600:]))
+    raise AiError("응답을 JSON으로 읽지 못했습니다.")
+
+
+def parse_answer(data: dict) -> dict:
     try:
-        return loads_tolerant(raw)
-    except json.JSONDecodeError as error:
-        usage = data.get("usageMetadata") or {}
+        raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    except (KeyError, IndexError, TypeError):
+        raise AiError("Gemini 응답에 텍스트가 없습니다: " + json.dumps(data, ensure_ascii=False)[:800])
+    try:
+        return parse_answer_text(raw)
+    except AiError:
         log(
-            "파싱 실패 위치 %d 부근: %r"
-            % (error.pos, raw[max(0, error.pos - 200):error.pos + 200])
+            "응답 진단 — finishReason=%s, usage=%s"
+            % (finish_reason(data) or "?", json.dumps(data.get("usageMetadata") or {}, ensure_ascii=False))
         )
-        log(
-            "응답 진단 — finishReason=%s, 길이=%d bytes, usage=%s"
-            % (finish_reason(data) or "?", len(raw.encode("utf-8")), json.dumps(usage, ensure_ascii=False))
+        raise
+
+
+# --------------------------------------------------------------------------- 보조 AI (폴백)
+#
+# 2026-07-30 GitHub Models 추론 API가 완전히 종료되었습니다. 지금 models.github.ai 는 토큰이
+# 맞아도 HTTP 200 + 본문 "OK"(text/plain)만 돌려주므로, GITHUB_TOKEN 만으로 무료 보조 AI를
+# 부르는 경로는 쓸 수 없습니다(파싱에서 깨져 오히려 조용한 실패가 됩니다). 대신 OpenAI 호환
+# chat/completions 를 제공하는 무료 티어를 순서대로 썼습니다. 키가 등록된 제공자만 호출하므로
+# 아무 것도 넣지 않으면 지금과 똑같이 Gemini 만 썼습니다.
+
+AI_FALLBACK_HELP = (
+    "보조 AI를 쓰려면 저장소 Settings → Secrets and variables → Actions 에 아래 중 하나를 등록하세요"
+    "(모두 카드 없이 무료 키 발급).\n"
+    "  - OPENROUTER_API_KEY  https://openrouter.ai/keys  — ':free' 모델을 자동으로 골라 쓴다(권장)\n"
+    "  - GROQ_API_KEY        https://console.groq.com/keys\n"
+    "  - NVIDIA_API_KEY      https://build.nvidia.com\n"
+    "  - AI_FALLBACK_BASE_URL + AI_FALLBACK_API_KEY (+ AI_FALLBACK_MODELS)\n"
+)
+
+# (이름, 시작 주소, 키 환경변수, 모델 환경변수, 기본 모델, 프롬프트 입력 한도 bytes)
+FALLBACK_PRESETS = (
+    ("openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "OPENROUTER_MODELS", "", 600_000),
+    ("nvidia", "https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY", "NVIDIA_MODELS", "", 200_000),
+    ("groq", "https://api.groq.com/openai/v1", "GROQ_API_KEY", "GROQ_MODELS",
+     "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b", 24_000),
+)
+
+FALLBACK_MAX_OUTPUT = int(os.environ.get("AI_FALLBACK_MAX_OUTPUT_TOKENS", "16384"))
+
+
+def _provider(name: str, url: str, key: str, models_env: str, defaults: str, max_prompt: int) -> dict:
+    models = [item.strip() for item in (models_env or "").split(",") if item.strip()]
+    return {
+        "name": name,
+        "base_url": url.rstrip("/"),
+        "key": key,
+        "models": models or [item.strip() for item in defaults.split(",") if item.strip()],
+        "max_prompt": max_prompt,
+    }
+
+
+def fallback_providers() -> list[dict]:
+    """키가 등록된 보조 AI만 앞에서부터 모읍니다."""
+    providers: list[dict] = []
+    custom_url = os.environ.get("AI_FALLBACK_BASE_URL", "").strip()
+    custom_key = os.environ.get("AI_FALLBACK_API_KEY", "").strip()
+    if custom_url and custom_key:
+        providers.append(
+            _provider("custom", custom_url, custom_key,
+                      os.environ.get("AI_FALLBACK_MODELS", ""), "",
+                      int(os.environ.get("AI_FALLBACK_MAX_PROMPT_BYTES", "240000")))
         )
-        fail("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500] + "\n...\n" + raw[-800:])
+    for name, url, key_env, models_env, defaults, max_prompt in FALLBACK_PRESETS:
+        key = os.environ.get(key_env, "").strip()
+        if key:
+            providers.append(_provider(name, url, key, os.environ.get(models_env, ""), defaults, max_prompt))
+    return providers
+
+
+def discover_models(provider: dict) -> list[str]:
+    """모델 이름을 모르면 제공자의 /models 에서 쓸 만한 것을 골라 옵니다."""
+    try:
+        request = urllib.request.Request(
+            provider["base_url"] + "/models",
+            headers={"Authorization": "Bearer " + provider["key"], "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=60) as response:
+            payload = json.loads(response.read().decode("utf-8", "replace"))
+    except Exception as error:  # noqa: BLE001 — 모델 목록을 못 받아도 다른 제공자를 쓰면 된다
+        log(f"[{provider['name']}] 모델 목록을 받지 못했습니다 — {type(error).__name__}: {error}")
+        return []
+    items = payload.get("data") if isinstance(payload, dict) else payload
+    skip = ("embed", "whisper", "tts", "guard", "rerank", "moderation", "image", "audio", "ocr")
+    picked: list[tuple[int, str]] = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        model_id = str(item.get("id") or "")
+        if not model_id or any(word in model_id.lower() for word in skip):
+            continue
+        if provider["name"] == "openrouter" and not model_id.endswith(":free"):
+            continue
+        picked.append((int(item.get("context_length") or 0), model_id))
+    picked.sort(reverse=True)
+    return [model_id for _, model_id in picked[:3]]
+
+
+def call_openai_compatible(provider: dict, model: str, prompt: str) -> str:
+    """OpenAI 호환 chat/completions 호출. 본문 텍스트만 돌려줍니다."""
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.2,
+        "max_tokens": FALLBACK_MAX_OUTPUT,
+        "stream": False,
+    }
+    request = urllib.request.Request(
+        provider["base_url"] + "/chat/completions",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": "Bearer " + provider["key"],
+            "HTTP-Referer": "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "jdene827"),
+            "X-Title": "ai-coder",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=240) as response:
+        raw = response.read().decode("utf-8", "replace")
+    if not raw.lstrip().startswith("{"):
+        # 종료된 GitHub Models 처럼 200 + "OK" 만 주는 응답을 걸러냅니다.
+        raise AiError(f"{model} 응답이 JSON이 아닙니다: {raw[:200]!r}")
+    data = json.loads(raw)
+    try:
+        content = data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise AiError(f"{model} 응답에 content가 없습니다: {json.dumps(data, ensure_ascii=False)[:400]}")
+    if isinstance(content, list):
+        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return str(content or "").strip()
+
+
+def trim_sources(sources: dict[str, str], hint: str, budget: int) -> dict[str, str]:
+    """보조 AI의 입력 한도에 맞춰 이슈에 나온 파일 위주로 컨텍스트를 줄입니다."""
+    total = sum(len(value.encode("utf-8")) for value in sources.values())
+    if total <= budget:
+        return sources
+    named = [path for path in sources if path in hint or os.path.basename(path) in hint]
+    rest = sorted((path for path in sources if path not in named), key=lambda path: len(sources[path]))
+    picked: dict[str, str] = {}
+    used = 0
+    for path in named + rest:
+        if path in picked:
+            continue
+        size = len(sources[path].encode("utf-8"))
+        if used + size > budget:
+            continue
+        picked[path] = sources[path]
+        used += size
+    log(f"보조 AI 입력 한도({budget:,} bytes)에 맞춰 파일 {len(sources)}개 → {len(picked)}개로 줄였습니다.")
+    return picked
+
+
+def ask_fallback(build_small_prompt, hint: str) -> tuple[dict, str]:
+    """보조 AI를 순서대로 호출합니다. build_small_prompt(한도 bytes) 로 프롬프트를 다시 만듭니다."""
+    providers = fallback_providers()
+    if not providers:
+        fail("Gemini가 실패했고 보조 AI 키도 등록되어 있지 않습니다.\n" + AI_FALLBACK_HELP)
+    last_error = "알 수 없는 오류"
+    for provider in providers:
+        models = provider["models"] or discover_models(provider)
+        if not models:
+            log(f"[{provider['name']}] 쓸 모델이 없어 건너뜁니다.")
+            continue
+        small_prompt = build_small_prompt(provider["max_prompt"])
+        log(f"[{provider['name']}] 보조 AI 시도 — 프롬프트 {len(small_prompt.encode('utf-8')):,} bytes, 후보 {', '.join(models)}")
+        provider_blocked = False
+        for model in models:
+            for attempt in (1, 2):
+                try:
+                    log(f"[{provider['name']}/{model}] 호출 시도 {attempt}")
+                    text = call_openai_compatible(provider, model, small_prompt)
+                except AiError as error:  # 200 + "OK" 같은 이상 응답 — 같은 모델에 또 물을 필요 없음
+                    log(f"[{provider['name']}/{model}] 시도 {attempt} 실패 — {error}")
+                    last_error = f"{provider['name']}/{model} → {error}"
+                    break
+                except urllib.error.HTTPError as error:
+                    detail = error.read().decode("utf-8", "replace")
+                    log(f"[{provider['name']}/{model}] 시도 {attempt} 실패 — HTTP {error.code}: {detail[:300]}")
+                    last_error = f"{provider['name']}/{model} → HTTP {error.code}"
+                    if error.code in (401, 403):
+                        provider_blocked = True  # 키 문제 — 이 제공자의 나머지 모델도 의미 없음
+                        break
+                    if error.code in (400, 404, 429):
+                        break  # 모델명 문제·쿼터 — 다음 모델/제공자
+                    time.sleep(5 * attempt)
+                    continue
+                except Exception as error:  # noqa: BLE001 — 네트워크·타임아웃 모두 다음 모델로
+                    log(f"[{provider['name']}/{model}] 시도 {attempt} 실패 — {type(error).__name__}: {error}")
+                    last_error = f"{provider['name']}/{model} → {type(error).__name__}: {error}"
+                    time.sleep(5 * attempt)
+                    continue
+                try:
+                    answer = parse_answer_text(text)
+                except AiError as error:
+                    log(f"[{provider['name']}/{model}] 응답 해석 실패 — {error}")
+                    last_error = f"{provider['name']}/{model} → {error}"
+                    break  # 같은 모델에 또 물어도 같으므로 다음 모델
+                log(f"[{provider['name']}/{model}] 응답 {len(text)}자 — 파일 {len(answer.get('files') or [])}개")
+                return answer, f"{provider['name']}/{model}"
+            if provider_blocked:
+                break
+    fail("Gemini와 보조 AI가 모두 실패했습니다. 마지막 오류 — " + last_error)
 
 
 # --------------------------------------------------------------------------- 파일 쓰기
@@ -379,7 +593,7 @@ def git_config() -> None:
     )
 
 
-def commit_push_pr(repo: str, issue_number: str, title: str, summary: str) -> str:
+def commit_push_pr(repo: str, issue_number: str, title: str, summary: str, used: str) -> str:
     branch = f"ai/issue-{issue_number}"
     short_title = re.sub(r"\s+", " ", title).strip()[:120] or f"이슈 {issue_number}"
     git_config()
@@ -403,7 +617,7 @@ def commit_push_pr(repo: str, issue_number: str, title: str, summary: str) -> st
     if not pr_url:
         body_path = "/tmp/pr_body.md"
         with open(body_path, "w", encoding="utf-8") as handle:
-            handle.write(f"Closes #{issue_number}\n\n{summary}\n\n---\n🤖 Gemini AI Coder (scripts/ai_coder.py)\n")
+            handle.write(f"Closes #{issue_number}\n\n{summary}\n\n---\n🤖 AI Coder ({used})\n")
         try:
             pr_url = run(
                 [
@@ -422,7 +636,7 @@ def commit_push_pr(repo: str, issue_number: str, title: str, summary: str) -> st
                 f"브랜치 {branch} 는 푸시되어 있습니다."
             )
 
-    comment = f"🤖 Gemini AI Coder 작업 완료 → PR: {pr_url}\n\n요약: {summary}"
+    comment = f"🤖 AI Coder 작업 완료 ({used}) → PR: {pr_url}\n\n요약: {summary}"
     run(["gh", "issue", "comment", issue_number, "--body", comment], check=False)
 
     # 봇이 만든 PR의 pull_request 빌드가 action_required로 남는 경우가 있어
@@ -466,15 +680,34 @@ def main() -> None:
     log(f"프롬프트 크기: {len(prompt.encode('utf-8')):,} bytes")
 
     if args.offline_response:
-        answer = parse_answer({"candidates": [{"content": {"parts": [{"text": read_text(args.offline_response)}]}}]})
+        try:
+            answer = parse_answer_text(read_text(args.offline_response))
+        except AiError as error:
+            fail(str(error))
         used = "offline"
     else:
         api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if not api_key:
-            fail("GEMINI_API_KEY가 비어 있습니다. 저장소 Settings → Secrets and variables → Actions 에 등록해 주세요.")
         models = [model.strip() for model in args.models.split(",") if model.strip()]
-        data, used = ask_gemini(prompt, api_key, models)
-        answer = parse_answer(data)
+        answer, used = None, ""
+        if api_key:
+            try:
+                data, used = ask_gemini(prompt, api_key, models)
+                answer = parse_answer(data)
+            except AiError as error:
+                log(f"Gemini 사용 불가 → 보조 AI로 전환합니다. ({error})")
+                answer = None
+        else:
+            log("GEMINI_API_KEY가 비어 있습니다 → 보조 AI로 전환합니다.")
+        if answer is None:
+            hint = "\n".join([title, body, args.comment])
+
+            def build_small_prompt(budget: int) -> str:
+                return build_prompt(
+                    issue_number, title, body, args.comment,
+                    trim_sources(sources, hint, budget), all_files,
+                )
+
+            answer, used = ask_fallback(build_small_prompt, hint)
 
     summary = str(answer.get("summary") or "").strip() or "AI 수정 완료"
     log(f"사용 모델: {used}\n요약: {summary}")
@@ -493,7 +726,7 @@ def main() -> None:
     with open("/tmp/ai_summary.txt", "w", encoding="utf-8") as handle:
         handle.write(summary)
 
-    commit_push_pr(args.repo, issue_number, title, summary)
+    commit_push_pr(args.repo, issue_number, title, summary, used)
 
 
 if __name__ == "__main__":
