@@ -1453,7 +1453,8 @@ fun FloatingAppScreen() {
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     Row(
-                                        verticalAlignment = Alignment.Center
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Surface(
                                             shape = CircleShape,
@@ -1464,7 +1465,6 @@ fun FloatingAppScreen() {
                                                 Text("📱", fontSize = 18.sp)
                                             }
                                         }
-                                        Spacer(modifier = Modifier.width(12.dp))
                                         Text(
                                             text = Strings.get(context, "add_app_btn", currentLang),
                                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
@@ -1556,8 +1556,7 @@ fun FloatingAppScreen() {
                                                         .fillMaxWidth()
                                                         .padding(12.dp),
                                                     verticalArrangement = Arrangement.Center
-                                                )
-                                                {
+                                                ) {
                                                     Surface(
                                                         shape = RoundedCornerShape(12.dp),
                                                         color = tileBgColor,
