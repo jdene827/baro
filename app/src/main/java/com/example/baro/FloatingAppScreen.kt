@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -309,19 +308,22 @@ fun showRewardedAd(context: Context, onRewardEarned: () -> Unit, onAdClosed: () 
 fun GoogleAdBanner(position: String) {
     val context = LocalContext.current
     val currentAdUnitId = ACTIVE_BANNER_AD_UNIT_ID
-    val adView = remember(currentAdUnitId) {
-        AdView(context).apply {
-            adUnitId = currentAdUnitId
-            val density = context.resources.displayMetrics.density
-            val adWidth = (context.resources.displayMetrics.widthPixels / density).toInt()
-            setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, if (adWidth > 0) adWidth else 320))
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
+        val widthDp = maxWidth.value.toInt().coerceAtLeast(320)
+        key(widthDp, currentAdUnitId) {
+            val adView = remember(widthDp, currentAdUnitId) {
+                AdView(context).apply {
+                    adUnitId = currentAdUnitId
+                    setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp))
+                }
+            }
+            DisposableEffect(adView) {
+                adView.loadAd(AdRequest.Builder().build())
+                onDispose { adView.destroy() }
+            }
+            AndroidView(factory = { adView }, modifier = Modifier.fillMaxWidth().wrapContentHeight())
         }
     }
-    DisposableEffect(adView) {
-        adView.loadAd(AdRequest.Builder().build())
-        onDispose { adView.destroy() }
-    }
-    AndroidView(factory = { adView }, modifier = Modifier.fillMaxWidth().wrapContentHeight())
 }
 
 @Composable
@@ -582,6 +584,7 @@ fun FloatingAppScreen() {
                 border = BorderStroke(1.dp, IOSCardBorder),
                 // 360dp 폰 기준: 360 - 좌우 12 - 내부 좌우 16x2 = 304dp 로 300dp 광고가 잘리지 않는다
                 modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 12.dp)
                     .fillMaxWidth()
             ) {
@@ -703,6 +706,8 @@ fun FloatingAppScreen() {
     }
 
     Scaffold(
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = IOSBackground,
         topBar = {
             TopAppBar(
@@ -771,6 +776,7 @@ fun FloatingAppScreen() {
             state = listState,
             modifier = Modifier
                 .padding(innerPadding)
+                .imePadding()
                 .fillMaxSize()
                 .background(IOSBackground)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -1327,7 +1333,6 @@ fun FloatingAppScreen() {
             var searchQuery by remember(selectedButtonIndex) { mutableStateOf("") }
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             var appIconsMap by remember(selectedButtonIndex) { mutableStateOf<Map<String, android.graphics.Bitmap>>(emptyMap()) }
-            val screenHeight = LocalConfiguration.current.screenHeightDp.dp
 
             LaunchedEffect(showAppPickerInDialog) {
                 if (showAppPickerInDialog && appIconsMap.isEmpty() && installedApps.isNotEmpty()) {
@@ -1366,7 +1371,7 @@ fun FloatingAppScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(screenHeight * 0.85f)
+                        .fillMaxHeight(0.85f)
                         .navigationBarsPadding()
                 ) {
                     Row(
@@ -1448,8 +1453,7 @@ fun FloatingAppScreen() {
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        verticalAlignment = Alignment.Center
                                     ) {
                                         Surface(
                                             shape = CircleShape,
@@ -1460,6 +1464,7 @@ fun FloatingAppScreen() {
                                                 Text("📱", fontSize = 18.sp)
                                             }
                                         }
+                                        Spacer(modifier = Modifier.width(12.dp))
                                         Text(
                                             text = Strings.get(context, "add_app_btn", currentLang),
                                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
@@ -1551,7 +1556,8 @@ fun FloatingAppScreen() {
                                                         .fillMaxWidth()
                                                         .padding(12.dp),
                                                     verticalArrangement = Arrangement.Center
-                                                ) {
+                                                )
+                                                {
                                                     Surface(
                                                         shape = RoundedCornerShape(12.dp),
                                                         color = tileBgColor,
