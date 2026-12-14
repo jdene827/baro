@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       build_aab:
-        description: "서명된 AAB 빌드 (internalTestRelease)"
+        description: "서명된 AAB 빌드 (internalTestRelease + productionRelease)"
         required: false
         default: false
         type: boolean
@@ -52,3 +52,21 @@ jobs:
         with:
           name: baro-release-aab
           path: app/build/outputs/bundle/internalTestRelease/*.aab
+
+      - name: 서명된 Production AAB 빌드 (실제 광고)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_aab == true
+        env:
+          BARO_UPLOAD_STORE_PASSWORD: ${{ secrets.BARO_UPLOAD_STORE_PASSWORD }}
+          BARO_UPLOAD_KEY_PASSWORD: ${{ secrets.BARO_UPLOAD_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          echo "${{ secrets.BARO_UPLOAD_KEY_BASE64 }}" | base64 -d > app/baro-upload-key.jks
+          ./gradlew bundleProductionRelease
+          rm -f app/baro-upload-key.jks
+
+      - name: Production AAB 업로드
+        if: github.event_name == 'workflow_dispatch' && inputs.build_aab == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: baro-production-aab
+          path: app/build/outputs/bundle/productionRelease/*.aab
