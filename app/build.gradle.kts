@@ -9,12 +9,15 @@ val internalTestKeyPassword = providers.environmentVariable("BARO_UPLOAD_KEY_PAS
 val requestsInternalTestReleaseBundle = gradle.startParameter.taskNames.any {
     it.endsWith("bundleInternalTestRelease", ignoreCase = true)
 }
+val requestsProductionReleaseBundle = gradle.startParameter.taskNames.any {
+    it.endsWith("bundleProductionRelease", ignoreCase = true)
+}
 
-if (requestsInternalTestReleaseBundle &&
+if ((requestsInternalTestReleaseBundle || requestsProductionReleaseBundle) &&
     (internalTestStorePassword.isNullOrBlank() || internalTestKeyPassword.isNullOrBlank())
 ) {
     throw GradleException(
-        "Set BARO_UPLOAD_STORE_PASSWORD and BARO_UPLOAD_KEY_PASSWORD in the build process environment to sign internalTestRelease."
+        "Set BARO_UPLOAD_STORE_PASSWORD and BARO_UPLOAD_KEY_PASSWORD in the build process environment to sign release bundles (internalTestRelease / productionRelease)."
     )
 }
 
@@ -49,8 +52,7 @@ android {
             storePassword = internalTestStorePassword
             keyAlias = "key0baro-upload"
             keyPassword = internalTestKeyPassword
-        }
-    }
+        }    }
 
     flavorDimensions += "adEnvironment"
     productFlavors {
@@ -93,6 +95,15 @@ androidComponents {
     onVariants(
         selector()
             .withFlavor("adEnvironment" to "internalTest")
+            .withBuildType("release")
+    ) { variant ->
+        @Suppress("UnstableApiUsage")
+        variant.signingConfig.from(android.signingConfigs.getByName("internalTestUpload"))
+    }
+    // 실제 광고(production) 릴리스 AAB 도 같은 Play 업로드 키로 서명한다.
+    onVariants(
+        selector()
+            .withFlavor("adEnvironment" to "production")
             .withBuildType("release")
     ) { variant ->
         @Suppress("UnstableApiUsage")
