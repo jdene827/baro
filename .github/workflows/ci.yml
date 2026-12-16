@@ -34,6 +34,7 @@ jobs:
         with:
           name: baro-debug-apk
           path: app/build/outputs/apk/internalTest/debug/*.apk
+          retention-days: 3
 
       - name: 서명된 AAB 빌드
         if: github.event_name == 'workflow_dispatch' && inputs.build_aab == true
@@ -52,6 +53,7 @@ jobs:
         with:
           name: baro-release-aab
           path: app/build/outputs/bundle/internalTestRelease/*.aab
+          retention-days: 3
 
       - name: 서명된 Production AAB 빌드 (실제 광고)
         if: github.event_name == 'workflow_dispatch' && inputs.build_aab == true
@@ -70,3 +72,4 @@ jobs:
         with:
           name: baro-production-aab
           path: app/build/outputs/bundle/productionRelease/*.aab
+          retention-days: 3
