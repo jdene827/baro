@@ -21,6 +21,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
+import android.os.SystemClock
 import android.location.LocationManager
 import android.net.NetworkCapabilities
 import android.os.Looper
@@ -61,6 +62,63 @@ class FloatingOverlayService : Service() {
 
     private val popupDismissHandler = Handler(Looper.getMainLooper())
     private val popupDismissRunnable = Runnable { dismissPopupMenu() }
+
+    private data class StopwatchState(
+        var accumulatedMs: Long = 0L,
+        var startedAtRealtimeMs: Long = 0L,
+        var isRunning: Boolean = false,
+    ) {
+        fun elapsedMs(nowRealtimeMs: Long): Long {
+            val runningPart = if (isRunning) (nowRealtimeMs - startedAtRealtimeMs).coerceAtLeast(0L) else 0L
+            return accumulatedMs + runningPart
+        }
+    }
+
+    // 스탑워치 상태는 버튼 뷰가 아니라 서비스가 슬롯(index)별로 보관한다.
+    // recreateFloatingButtons()로 뷰를 다시 만들어도 경과 시간이 이어지게 하기 위해서다.
+    private val stopwatchHandler = Handler(Looper.getMainLooper())
+    private val stopwatchStates = mutableMapOf<Int, StopwatchState>()
+    private val stopwatchTickers = mutableMapOf<Int, Runnable>()
+    private val stopwatchTextViews = mutableMapOf<Int, TextView>()
+
+    private fun formatStopwatch(elapsedMs: Long): String {
+        val totalSeconds = elapsedMs.coerceAtLeast(0L) / 1000L
+        val minutes = totalSeconds / 60L
+        val seconds = totalSeconds % 60L
+        return String.format(java.util.Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    }
+
+    private fun cancelStopwatchTicker(index: Int) {
+        stopwatchTickers.remove(index)?.let { stopwatchHandler.removeCallbacks(it) }
+    }
+
+    private fun cancelAllStopwatchTickers() {
+        stopwatchHandler.removeCallbacksAndMessages(null)
+        stopwatchTickers.clear()
+    }
+
+    private fun scheduleStopwatchTicker(index: Int) {
+        cancelStopwatchTicker(index)
+        val state = stopwatchStates[index] ?: return
+        if (!state.isRunning) return
+        if (stopwatchTextViews[index] == null) return
+        val ticker = object : Runnable {
+            override fun run() {
+                val current = stopwatchStates[index]
+                if (current == null || !current.isRunning) {
+                    stopwatchTickers.remove(index)
+                    return
+                }
+                val elapsed = current.elapsedMs(SystemClock.elapsedRealtime())
+                stopwatchTextViews[index]?.text = formatStopwatch(elapsed)
+                // 다음 초 경계에 맞춰 갱신한다(초기화 오차 누적 방지).
+                val delayMs = (1000L - (elapsed % 1000L)).coerceIn(50L, 1000L)
+                stopwatchHandler.postDelayed(this, delayMs)
+            }
+        }
+        stopwatchTickers[index] = ticker
+        stopwatchHandler.post(ticker)
+    }
 
     class AlignmentGuideView(context: Context) : View(context) {
         private val paint = Paint().apply {
@@ -173,6 +231,10 @@ class FloatingOverlayService : Service() {
         dismissPopupMenu()
         dismissSystemPanelPopup()
         guideOverlayView?.clearGuides()
+        // 뷰가 사라지기 전에 기존 스탑워치 타이머 콜백을 확실히 정리한다.
+        // 스탑워치 상태(경과 시간)는 남겨 두어 버튼 재생성 시 그대로 이어진다.
+        cancelAllStopwatchTickers()
+        stopwatchTextViews.clear()
         mainButtonView?.let {
             try {
                 windowManager.removeView(it)
@@ -773,10 +835,9 @@ class FloatingOverlayService : Service() {
     }
 
     private fun getPanelItemOrder(): List<String> {
-        // 사용자가 편집해 저장한 목록을 그대로 존중한다. 아직 저장한 적이 없을 때만 기본 목록을 쓴다.
-        if (!AppPrefs.hasPanelItemOrder(this)) return AppPrefs.DEFAULT_PANEL_ITEMS
-        val known = AppPrefs.DEFAULT_PANEL_ITEMS.toSet()
-        return AppPrefs.getPanelItemOrder(this).filter { it in known }.distinct()
+        // 사용자가 편집해 저장한 목록을 그대로 존중한다(체크 해제한 항목 포함).
+        // 아직 저장한 적이 없거나 저장값이 손상돼 비어 있을 때만 기본 목록을 쓴다.
+        return AppPrefs.getEffectivePanelItemOrder(this)
     }
 
     private fun savePanelItemOrder(order: List<String>) {
@@ -1503,13 +1564,25 @@ class FloatingOverlayService : Service() {
             .setMultiChoiceItems(
                 allItems.map { (_, label) -> label }.toTypedArray(),
                 checked.toBooleanArray(),
-            ) { _, which, isChecked ->
-                checked[which] = isChecked
+            ) { dialog, which, isChecked ->
+                if (!isChecked && checked.count { it } <= 1) {
+                    // 최소 1개 항목 유지: 마지막 항목 해제는 되돌리고 안내 토스트를 보여 준다.
+                    checked[which] = true
+                    (dialog as? android.app.AlertDialog)?.listView?.setItemChecked(which, true)
+                    showToast(Strings.get(this, "panel_edit_min_one", lang))
+                } else {
+                    checked[which] = isChecked
+                }
             }
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                val kept = getPanelItemOrder().filter { it in orderedSet }
+                // 체크된 항목만 유지한다(기존 코드는 체크 해제한 항목도 kept에 남겨 저장이 반영되지 않았다).
+                val kept = getPanelItemOrder().filter { it in orderedSet && checked[indices[it]!!] }
                 val order = kept + allItems.map { (id, _) -> id }.filter { it !in kept && checked[indices[it]!!] }
-                savePanelItemOrder(order)
+                if (order.isEmpty()) {
+                    showToast(Strings.get(this, "panel_edit_min_one", lang))
+                } else {
+                    savePanelItemOrder(order)
+                }
                 showSystemPanelPopup(anchorView)
             }
             .setNeutralButton(Strings.get(this, "panel_edit_reset", lang)) { _, _ ->
@@ -1590,7 +1663,7 @@ class FloatingOverlayService : Service() {
                     val newVisible = !AppPrefs.isSubButtonsVisible(this)
                     AppPrefs.setSubButtonsVisible(this, newVisible)
                     applySubButtonsVisibility()
-                    BaroAnalytics.logSubButtonsVisibilityToggle(this, newVisible)
+                    BaroAnalytics.logSubButtonsVisibilityToggle(this)
                     dismissPopupMenu()
                     showToast(if (newVisible) Strings.get(this, "sub_shown_toast", lang) else Strings.get(this, "sub_hidden_toast", lang))
                 },
@@ -1604,7 +1677,7 @@ class FloatingOverlayService : Service() {
                 onTap = {
                     val newLocked = !AppPrefs.isPositionLocked(this)
                     AppPrefs.setPositionLocked(this, newLocked)
-                    BaroAnalytics.logPositionLockToggle(this, newLocked)
+                    BaroAnalytics.logPositionLockToggle(this)
                     dismissPopupMenu()
                     showToast(if (newLocked) Strings.get(this, "locked_toast", lang) else Strings.get(this, "unlocked_toast", lang))
                 },
@@ -1618,7 +1691,7 @@ class FloatingOverlayService : Service() {
                 onTap = {
                     val newGrouped = !AppPrefs.isGroupingEnabled(this)
                     AppPrefs.setGroupingEnabled(this, newGrouped)
-                    BaroAnalytics.logGroupToggle(this, newGrouped)
+                    BaroAnalytics.logGroupToggle(this)
                     dismissPopupMenu()
                     showToast(if (newGrouped) Strings.get(this, "group_on_toast", lang) else Strings.get(this, "group_off_toast", lang))
                 },
@@ -1857,7 +1930,7 @@ class FloatingOverlayService : Service() {
                 popupDismissHandler.removeCallbacks(popupDismissRunnable)
             }
             override fun onStopTrackingTouch(sb: SeekBar?) {
-                BaroAnalytics.logTransparencyChange(this@FloatingOverlayService, ((lastNonTransparentAlpha) * 100).toInt())
+                BaroAnalytics.logTransparencyChange(this@FloatingOverlayService)
                 popupDismissHandler.postDelayed(popupDismissRunnable, 5000)
             }
         })
@@ -1951,7 +2024,7 @@ class FloatingOverlayService : Service() {
                     popupDismissHandler.removeCallbacks(popupDismissRunnable)
                 }
                 override fun onStopTrackingTouch(sb: SeekBar?) {
-                    BaroAnalytics.logIconSizeChange(this@FloatingOverlayService, AppPrefs.getSize(this@FloatingOverlayService))
+                    BaroAnalytics.logIconSizeChange(this@FloatingOverlayService)
                     popupDismissHandler.postDelayed(popupDismissRunnable, 5000)
                 }
             })
@@ -2061,6 +2134,11 @@ class FloatingOverlayService : Service() {
         val buttonCount = AppPrefs.getButtonCount(this)
 
         createMainFloatingButton(buttonSize)
+
+        // 현재 버튼 구성에 남아 있는 스탑워치 슬롯(숨김이어도 상태는 보존한다).
+        val stopwatchButtonIndices = (0 until buttonCount)
+            .filter { AppPrefs.getPackage(this, it) == "ACTION_STOPWATCH" }
+            .toSet()
 
         for (i in 0 until buttonCount) {
             if (!AppPrefs.isEnabled(this, i)) continue
@@ -2202,8 +2280,9 @@ class FloatingOverlayService : Service() {
                 }
                 "ACTION_STOPWATCH" -> {
                     textView.visibility = View.VISIBLE
-                    @Suppress("SetTextI18n")
-                    textView.text = "00:00"
+                    val state = stopwatchStates.getOrPut(i) { StopwatchState() }
+                    textView.text = formatStopwatch(state.elapsedMs(SystemClock.elapsedRealtime()))
+                    stopwatchTextViews[i] = textView
                 }
                 "ACTION_VOLUME" -> {
                     textView.visibility = View.VISIBLE
@@ -2216,21 +2295,7 @@ class FloatingOverlayService : Service() {
                 }
             }
 
-            var timerSeconds = 0
-            var isTimerRunning = false
-            val handler = Handler(Looper.getMainLooper())
-            val timerRunnable = object : Runnable {
-                override fun run() {
-                    if (isTimerRunning) {
-                        timerSeconds++
-                        val mins = timerSeconds / 60
-                        val secs = timerSeconds % 60
-                        textView.text = String.format(java.util.Locale.getDefault(), "%02d:%02d", mins, secs)
-                        handler.postDelayed(this, 1000)
-                    }
-                }
-            }
-
+            // 스탑워치 타이머 상태는 서비스가 슬롯별로 관리한다(뷰 로컬 타이머는 재생성 시 중복·초기화됨).
             var isDragging = false
             var startX = 0f
             var startY = 0f
@@ -2245,15 +2310,17 @@ class FloatingOverlayService : Service() {
                     AppPrefs.setCounter(this, i, 0)
                     @Suppress("SetTextI18n")
                     textView.text = "0"
-                    BaroAnalytics.logCounterUse(this, "reset", 0)
+                    BaroAnalytics.logCounterUse(this)
                     showToast(Strings.get(this, "counter_reset", AppPrefs.getLanguage(this)))
                 } else if (pkg == "ACTION_STOPWATCH") {
-                    isTimerRunning = false
-                    handler.removeCallbacks(timerRunnable)
-                    timerSeconds = 0
+                    val state = stopwatchStates.getOrPut(i) { StopwatchState() }
+                    state.isRunning = false
+                    state.accumulatedMs = 0L
+                    state.startedAtRealtimeMs = 0L
+                    cancelStopwatchTicker(i)
                     @Suppress("SetTextI18n")
                     textView.text = "00:00"
-                    BaroAnalytics.logStopwatchUse(this, "reset")
+                    BaroAnalytics.logStopwatchUse(this)
                     showToast(Strings.get(this, "timer_reset", AppPrefs.getLanguage(this)))
                 }
             }
@@ -2368,9 +2435,9 @@ class FloatingOverlayService : Service() {
                             if (!hasLongPressed) {
                                 when (pkg) {
                                     "ACTION_FLASHLIGHT" -> {
-                                        // 전체 버튼을 다시 만들면 돌아가는 스탑워시가 초기화되므로 아이콘 색만 바로 바꾼다.
+                                        // 전체 버튼을 다시 만들면 돌아가는 스탑워치가 초기화되므로 아이콘 색만 바로 바꾼다.
                                         val torchOn = FlashlightHelper.toggle(this)
-                                        BaroAnalytics.logFlashlightToggle(this, torchOn)
+                                        BaroAnalytics.logFlashlightToggle(this)
                                         imageView.setColorFilter(if (torchOn) "#FFD700".toColorInt() else "#94A3B8".toColorInt())
                                     }
                                     "ACTION_COUNTER" -> {
@@ -2381,25 +2448,34 @@ class FloatingOverlayService : Service() {
                                             val newCount = (currentVal - 2).coerceAtLeast(0)
                                             AppPrefs.setCounter(this, i, newCount)
                                             textView.text = newCount.toString()
-                                            BaroAnalytics.logCounterUse(this, "decrement", newCount)
+                                            BaroAnalytics.logCounterUse(this)
                                             val lang = AppPrefs.getLanguage(this)
                                             showToast(String.format(Strings.get(this, "counter_decrement_toast", lang), newCount))
                                         } else {
                                             val count = AppPrefs.incrementCounter(this, i)
                                             textView.text = count.toString()
-                                            BaroAnalytics.logCounterUse(this, "increment", count)
+                                            BaroAnalytics.logCounterUse(this)
                                         }
                                         lastCounterTapTimeMap[i] = now
                                     }
                                     "ACTION_STOPWATCH" -> {
-                                        isTimerRunning = !isTimerRunning
-                                        if (isTimerRunning) {
-                                            handler.post(timerRunnable)
-                                            BaroAnalytics.logStopwatchUse(this, "start")
+                                        val state = stopwatchStates.getOrPut(i) { StopwatchState() }
+                                        val now = SystemClock.elapsedRealtime()
+                                        stopwatchTextViews[i] = textView
+                                        if (!state.isRunning) {
+                                            state.startedAtRealtimeMs = now
+                                            state.isRunning = true
+                                            textView.text = formatStopwatch(state.elapsedMs(now))
+                                            scheduleStopwatchTicker(i)
+                                            BaroAnalytics.logStopwatchUse(this)
                                             showToast(Strings.get(this, "timer_start", AppPrefs.getLanguage(this)))
                                         } else {
-                                            handler.removeCallbacks(timerRunnable)
-                                            BaroAnalytics.logStopwatchUse(this, "pause")
+                                            state.accumulatedMs = state.elapsedMs(now)
+                                            state.isRunning = false
+                                            state.startedAtRealtimeMs = 0L
+                                            cancelStopwatchTicker(i)
+                                            textView.text = formatStopwatch(state.accumulatedMs)
+                                            BaroAnalytics.logStopwatchUse(this)
                                             showToast(Strings.get(this, "timer_stop", AppPrefs.getLanguage(this)))
                                         }
                                     }
@@ -2511,6 +2587,19 @@ class FloatingOverlayService : Service() {
             floatingViews.add(container)
             windowManager.addView(container, params)
         }
+
+        // 구성에서 사라진 슬롯의 스탑워치 상태는 정리하고, 실행 중인 스탑워치는 화면 복원 후 타이머를 다시 건다.
+        val staleStopwatchIndices = stopwatchStates.keys.filter { it !in stopwatchButtonIndices }
+        for (idx in staleStopwatchIndices) {
+            cancelStopwatchTicker(idx)
+            stopwatchStates.remove(idx)
+        }
+        for (idx in stopwatchButtonIndices) {
+            if (stopwatchTextViews[idx] != null && stopwatchStates[idx]?.isRunning == true) {
+                scheduleStopwatchTicker(idx)
+            }
+        }
+
         resolveAllOverlaps(forcedButtonSize = buttonSize)
         applySubButtonsVisibility()
         applyTransparency()
@@ -2598,6 +2687,9 @@ class FloatingOverlayService : Service() {
         FlashlightHelper.unregisterStateCallback()
         popupDismissHandler.removeCallbacks(popupDismissRunnable)
         systemPanelDismissHandler.removeCallbacks(systemPanelDismissRunnable)
+        cancelAllStopwatchTickers()
+        stopwatchStates.clear()
+        stopwatchTextViews.clear()
         removeGuideOverlay()
         removeAllButtons()
         super.onDestroy()

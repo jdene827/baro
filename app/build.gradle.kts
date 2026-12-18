@@ -31,8 +31,8 @@ android {
         applicationId = "app.baro"
         minSdk = 24
         targetSdk = 37
-        versionCode = 215
-        versionName = "1.2.15"
+        versionCode = 216
+        versionName = "1.2.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

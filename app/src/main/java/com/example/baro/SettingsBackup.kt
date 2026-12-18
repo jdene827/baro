@@ -24,6 +24,43 @@ object SettingsBackup {
         object ReadError : ImportResult
     }
 
+    /** 가져오기 전에 파일을 검증하고 확인 다이얼로그에 보여 줄 요약을 돌려준다. */
+    sealed interface PreviewResult {
+        data class Ready(val exportedAt: String?, val appVersionName: String?, val buttonCount: Int) : PreviewResult
+        data class Rejected(val error: ImportResult) : PreviewResult
+    }
+
+    fun preview(raw: String): PreviewResult {
+        if (raw.isEmpty() || raw.toByteArray(Charsets.UTF_8).size > MAX_FILE_SIZE) {
+            return PreviewResult.Rejected(ImportResult.ReadError)
+        }
+        val root = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return PreviewResult.Rejected(ImportResult.NotBaroFile)
+        }
+        if (root.optString("app") != "baro") {
+            return PreviewResult.Rejected(ImportResult.NotBaroFile)
+        }
+        val formatVersion = root.optInt("formatVersion", -1)
+        if (formatVersion > FORMAT_VERSION) {
+            return PreviewResult.Rejected(ImportResult.UnsupportedVersion)
+        }
+        if (formatVersion < 1) {
+            return PreviewResult.Rejected(ImportResult.NotBaroFile)
+        }
+        val settings = root.optJSONObject("settings")
+            ?: return PreviewResult.Rejected(ImportResult.NotBaroFile)
+        val buttonsArray = settings.optJSONArray("buttons")
+        val buttonCount = settings.optInt("buttonCount", buttonsArray?.length() ?: 0)
+            .coerceIn(AppPrefs.MIN_BUTTON_COUNT, AppPrefs.MAX_FREE_BUTTON_COUNT)
+        return PreviewResult.Ready(
+            exportedAt = root.optString("exportedAt", null)?.takeIf { it.isNotBlank() },
+            appVersionName = root.optString("appVersionName", null)?.takeIf { it.isNotBlank() },
+            buttonCount = buttonCount,
+        )
+    }
+
     fun suggestFileName(lang: String): String {
         val sdf = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
         return "baro-settings-${sdf.format(Date())}.json"
@@ -56,11 +93,7 @@ object SettingsBackup {
         }
         settings.put("mainButton", mainButtonObj)
 
-        val panelList = if (AppPrefs.hasPanelItemOrder(context)) {
-            AppPrefs.getPanelItemOrder(context)
-        } else {
-            AppPrefs.DEFAULT_PANEL_ITEMS
-        }
+        val panelList = AppPrefs.getEffectivePanelItemOrder(context)
         val panelArray = JSONArray()
         for (item in panelList) {
             panelArray.put(item)
@@ -214,10 +247,10 @@ object SettingsBackup {
         if (validMainX != null && validMainY != null) {
             AppPrefs.setMainButtonPosition(context, validMainX, validMainY)
         }
-        if (panelItemOrderList != null) {
-            // 예전 백업 파일은 기본값(미설정)을 빈 배열로 내보냈으므로, 빈 배열은 기본 목록으로 복원한다.
-            val restoredPanelOrder = if (panelItemOrderList.isEmpty()) AppPrefs.DEFAULT_PANEL_ITEMS else panelItemOrderList
-            AppPrefs.savePanelItemOrder(context, restoredPanelOrder)
+        if (panelItemOrderList != null && panelItemOrderList.isNotEmpty()) {
+            // 빈 패널 목록은 유효하지 않은(또는 예전 버그로 비어 있는) 값이므로 기본값으로 덮어쓰지 않고
+            // 현재 설정을 그대로 보존한다. 최소 1개 항목은 savePanelItemOrder에서도 보장한다.
+            AppPrefs.savePanelItemOrder(context, panelItemOrderList)
         }
 
         AppPrefs.setButtonCount(context, finalButtonCount)
