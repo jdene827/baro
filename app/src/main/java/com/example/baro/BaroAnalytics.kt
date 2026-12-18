@@ -1,7 +1,6 @@
 package com.example.baro
 
 import android.content.Context
-import android.os.Bundle
 import com.google.firebase.analytics.FirebaseAnalytics
 
 object BaroAnalytics {
@@ -17,9 +16,14 @@ object BaroAnalytics {
         return firebaseAnalytics
     }
 
-    private fun logEvent(context: Context, eventName: String, params: Bundle? = null) {
+    /**
+     * Firebase Analytics에는 이벤트 이름만 전송한다(익명 기능 사용 횟수).
+     * 카운터 값, 볼륨·투명도·아이콘 크기 같은 상세 수치, 버튼 인덱스, 그룹 ID, 실행 앱 패키지명 등
+     * 개인정보처리방침상 "기기 안에만 저장"으로 안내한 값은 파라미터로 보내지 않는다.
+     */
+    private fun logEvent(context: Context, eventName: String) {
         runCatching {
-            getTracker(context)?.logEvent(eventName, params)
+            getTracker(context)?.logEvent(eventName, null)
         }
     }
 
@@ -28,79 +32,47 @@ object BaroAnalytics {
         logEvent(context, "app_launch")
     }
 
-    fun logFlashlightToggle(context: Context, isOn: Boolean) {
-        val bundle = Bundle().apply {
-            putString("state", if (isOn) "on" else "off")
-        }
-        logEvent(context, "flashlight_toggle", bundle)
+    fun logFlashlightToggle(context: Context) {
+        logEvent(context, "flashlight_toggle")
     }
 
-    fun logCounterUse(context: Context, actionType: String, currentValue: Int) {
-        val bundle = Bundle().apply {
-            putString("action_type", actionType)
-            putInt("counter_value", currentValue)
-        }
-        logEvent(context, "counter_use", bundle)
+    fun logCounterUse(context: Context) {
+        logEvent(context, "counter_use")
     }
 
-    fun logStopwatchUse(context: Context, actionType: String) {
-        val bundle = Bundle().apply {
-            putString("action_type", actionType)
-        }
-        logEvent(context, "stopwatch_use", bundle)
+    fun logStopwatchUse(context: Context) {
+        logEvent(context, "stopwatch_use")
     }
 
-    fun logVolumeControlUse(context: Context, volumePercent: Int) {
-        val bundle = Bundle().apply {
-            putInt("volume_percent", volumePercent)
-        }
-        logEvent(context, "volume_control_use", bundle)
+    fun logVolumeControlUse(context: Context) {
+        logEvent(context, "volume_control_use")
     }
 
-    fun logTransparencyChange(context: Context, alphaPercent: Int) {
-        val bundle = Bundle().apply {
-            putInt("alpha_percent", alphaPercent)
-        }
-        logEvent(context, "transparency_change", bundle)
+    fun logTransparencyChange(context: Context) {
+        logEvent(context, "transparency_change")
     }
 
-    fun logIconSizeChange(context: Context, sizePx: Int) {
-        val bundle = Bundle().apply {
-            putInt("size_px", sizePx)
-        }
-        logEvent(context, "icon_size_change", bundle)
+    fun logIconSizeChange(context: Context) {
+        logEvent(context, "icon_size_change")
     }
 
-    fun logPositionLockToggle(context: Context, isLocked: Boolean) {
-        val bundle = Bundle().apply {
-            putString("state", if (isLocked) "locked" else "unlocked")
-        }
-        logEvent(context, "position_lock_toggle", bundle)
+    fun logPositionLockToggle(context: Context) {
+        logEvent(context, "position_lock_toggle")
     }
 
-    fun logGroupToggle(context: Context, isEnabled: Boolean) {
-        val bundle = Bundle().apply {
-            putString("state", if (isEnabled) "enabled" else "disabled")
-        }
-        logEvent(context, "group_toggle", bundle)
+    fun logGroupToggle(context: Context) {
+        logEvent(context, "group_toggle")
     }
 
-    fun logSubButtonsVisibilityToggle(context: Context, isVisible: Boolean) {
-        val bundle = Bundle().apply {
-            putString("state", if (isVisible) "visible" else "hidden")
-        }
-        logEvent(context, "sub_buttons_visibility_toggle", bundle)
+    fun logSubButtonsVisibilityToggle(context: Context) {
+        logEvent(context, "sub_buttons_visibility_toggle")
     }
 
     fun logAlignIcons(context: Context) {
         logEvent(context, "align_icons")
     }
 
-    fun logGroupChange(context: Context, buttonIndex: Int, groupId: Int) {
-        val bundle = Bundle().apply {
-            putInt("button_index", buttonIndex)
-            putInt("group_id", groupId)
-        }
-        logEvent(context, "group_change", bundle)
+    fun logGroupChange(context: Context) {
+        logEvent(context, "group_change")
     }
 }

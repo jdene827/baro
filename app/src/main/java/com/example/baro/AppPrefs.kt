@@ -426,16 +426,40 @@ object AppPrefs {
     fun getPanelItemOrder(context: Context): List<String> {
         val prefs = getPrefs(context)
         val raw = prefs.getString(KEY_PANEL_ITEM_ORDER, null) ?: return emptyList()
-        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        return sanitizePanelItemOrder(raw.split(","))
     }
 
-    fun savePanelItemOrder(context: Context, order: List<String>) {
-        getPrefs(context).edit()
-            .putString(KEY_PANEL_ITEM_ORDER, order.joinToString(","))
-            .apply()
+    /**
+     * 저장된 패널 항목 순서를 정리한다(알려진 항목만, 중복 제거, 순서 유지).
+     */
+    fun sanitizePanelItemOrder(order: List<String>): List<String> {
+        val known = DEFAULT_PANEL_ITEMS.toSet()
+        return order.map { it.trim() }.filter { it in known }.distinct()
+    }
+
+    /**
+     * 실제로 화면에 보여 줄 패널 항목 목록. 저장값이 없거나 손상돼 비어 있으면 기본 목록을 쓴다.
+     * (사용자가 저장한 유효한 목록은 체크 해제한 항목까지 그대로 존중한다.)
+     */
+    fun getEffectivePanelItemOrder(context: Context): List<String> {
+        if (!hasPanelItemOrder(context)) return DEFAULT_PANEL_ITEMS
+        val saved = getPanelItemOrder(context)
+        return if (saved.isEmpty()) DEFAULT_PANEL_ITEMS else saved
+    }
+
+    /**
+     * 패널 항목 목록을 저장한다. 빈 목록은 저장하지 않아 최소 1개 항목을 항상 유지한다.
+     * apply() 대신 commit()으로 저장해 즉시(서비스/앱 재시작 후에도) 반영을 보장한다.
+     */
+    fun savePanelItemOrder(context: Context, order: List<String>): Boolean {
+        val sanitized = sanitizePanelItemOrder(order)
+        if (sanitized.isEmpty()) return false
+        return getPrefs(context).edit()
+            .putString(KEY_PANEL_ITEM_ORDER, sanitized.joinToString(","))
+            .commit()
     }
 
     fun resetPanelItemOrder(context: Context) {
-        getPrefs(context).edit().remove(KEY_PANEL_ITEM_ORDER).apply()
+        getPrefs(context).edit().remove(KEY_PANEL_ITEM_ORDER).commit()
     }
 }

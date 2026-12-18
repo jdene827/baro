@@ -463,6 +463,46 @@ fun FloatingAppScreen() {
     }
 
     var buttonSizeVal by remember { mutableStateOf(AppPrefs.getSize(context)) }
+    var pendingImport by remember { mutableStateOf<Pair<String, SettingsBackup.PreviewResult.Ready>?>(null) }
+
+    fun showImportErrorToast(result: SettingsBackup.ImportResult) {
+        val msgKey = when (result) {
+            is SettingsBackup.ImportResult.NotBaroFile -> "backup_import_not_baro"
+            is SettingsBackup.ImportResult.UnsupportedVersion -> "backup_import_newer"
+            is SettingsBackup.ImportResult.ReadError -> "backup_import_fail"
+            is SettingsBackup.ImportResult.Success -> "backup_import_ok"
+        }
+        Toast.makeText(context, Strings.get(context, msgKey, currentLang), Toast.LENGTH_SHORT).show()
+    }
+
+    fun applyBackupImport(raw: String) {
+        when (val result = SettingsBackup.importJson(context, raw)) {
+            is SettingsBackup.ImportResult.Success -> {
+                currentLang = AppPrefs.getLanguage(context)
+                buttonCount = AppPrefs.getButtonCount(context)
+                buttonPackages = List(buttonCount) { AppPrefs.getPackage(context, it) }
+                buttonEnabledStates = List(buttonCount) { AppPrefs.isEnabled(context, it) }
+                isPositionLocked = AppPrefs.isPositionLocked(context)
+                isGroupingOn = AppPrefs.isGroupingEnabled(context)
+                isSubButtonsVisible = AppPrefs.isSubButtonsVisible(context)
+                isTransparentMode = AppPrefs.isTransparentMode(context)
+                transparencyAlpha = AppPrefs.getTransparencyAlpha(context)
+                buttonSizeVal = AppPrefs.getSize(context)
+                languageMode = AppPrefs.getLanguageMode(context)
+                refreshTrigger++
+                updateServiceButtons(context)
+                if (result.skippedButtons > 0) {
+                    val msg = String.format(Strings.get(context, "backup_import_limited", currentLang), result.appliedButtons)
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(context, Strings.get(context, "backup_import_ok", currentLang), Toast.LENGTH_SHORT).show()
+                }
+            }
+            is SettingsBackup.ImportResult.NotBaroFile -> showImportErrorToast(result)
+            is SettingsBackup.ImportResult.UnsupportedVersion -> showImportErrorToast(result)
+            is SettingsBackup.ImportResult.ReadError -> showImportErrorToast(result)
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -496,36 +536,10 @@ fun FloatingAppScreen() {
             if (raw == null) {
                 Toast.makeText(context, Strings.get(context, "backup_import_fail", currentLang), Toast.LENGTH_SHORT).show()
             } else {
-                when (val result = SettingsBackup.importJson(context, raw)) {
-                    is SettingsBackup.ImportResult.Success -> {
-                        currentLang = AppPrefs.getLanguage(context)
-                        buttonCount = AppPrefs.getButtonCount(context)
-                        buttonPackages = List(buttonCount) { AppPrefs.getPackage(context, it) }
-                        buttonEnabledStates = List(buttonCount) { AppPrefs.isEnabled(context, it) }
-                        isPositionLocked = AppPrefs.isPositionLocked(context)
-                        isGroupingOn = AppPrefs.isGroupingEnabled(context)
-                        isSubButtonsVisible = AppPrefs.isSubButtonsVisible(context)
-                        isTransparentMode = AppPrefs.isTransparentMode(context)
-                        transparencyAlpha = AppPrefs.getTransparencyAlpha(context)
-                        buttonSizeVal = AppPrefs.getSize(context)
-                        refreshTrigger++
-                        updateServiceButtons(context)
-                        if (result.skippedButtons > 0) {
-                            val msg = String.format(Strings.get(context, "backup_import_limited", currentLang), result.appliedButtons)
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(context, Strings.get(context, "backup_import_ok", currentLang), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                    is SettingsBackup.ImportResult.NotBaroFile -> {
-                        Toast.makeText(context, Strings.get(context, "backup_import_not_baro", currentLang), Toast.LENGTH_SHORT).show()
-                    }
-                    is SettingsBackup.ImportResult.UnsupportedVersion -> {
-                        Toast.makeText(context, Strings.get(context, "backup_import_newer", currentLang), Toast.LENGTH_SHORT).show()
-                    }
-                    is SettingsBackup.ImportResult.ReadError -> {
-                        Toast.makeText(context, Strings.get(context, "backup_import_fail", currentLang), Toast.LENGTH_SHORT).show()
-                    }
+                // 바로 덮어쓰지 않는다. 파일을 검증한 뒤 사용자 확인 다이얼로그를 거쳐 적용한다.
+                when (val preview = SettingsBackup.preview(raw)) {
+                    is SettingsBackup.PreviewResult.Ready -> pendingImport = raw to preview
+                    is SettingsBackup.PreviewResult.Rejected -> showImportErrorToast(preview.error)
                 }
             }
         }
@@ -576,6 +590,58 @@ fun FloatingAppScreen() {
                     pendingUpdateInfo = null
                 }) {
                     Text(Strings.get(context, "later_btn", currentLang), color = IOSSubText)
+                }
+            }
+        )
+    }
+
+    val importToConfirm = pendingImport
+    if (importToConfirm != null) {
+        val (pendingRaw, summary) = importToConfirm
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            containerColor = IOSCardBackground,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    Strings.get(context, "backup_import_confirm_title", currentLang),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        Strings.get(context, "backup_import_confirm_msg", currentLang),
+                        color = IOSSubText
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = String.format(
+                            Strings.get(context, "backup_import_confirm_info", currentLang),
+                            summary.exportedAt ?: "-",
+                            summary.appVersionName ?: "-"
+                        ),
+                        color = IOSSubText,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport = null
+                    applyBackupImport(pendingRaw)
+                }) {
+                    Text(
+                        Strings.get(context, "backup_import", currentLang),
+                        color = IOSBlue,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) {
+                    Text(Strings.get(context, "cancel", currentLang), color = IOSSubText)
                 }
             }
         )
@@ -2105,7 +2171,7 @@ fun ButtonRowItem(
                         onClick = {
                             groupState = grpId
                             AppPrefs.setButtonGroup(context, index, grpId)
-                            BaroAnalytics.logGroupChange(context, index, grpId)
+                            BaroAnalytics.logGroupChange(context)
                             if (isServiceRunning(context, FloatingOverlayService::class.java)) {
                                 val intent = Intent(context, FloatingOverlayService::class.java).apply {
                                     action = FloatingOverlayService.ACTION_UPDATE_SETTINGS
