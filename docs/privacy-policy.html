@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보처리방침 · 바로 (Baro)</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0 auto; max-width: 46rem; padding: 2rem 1.25rem 4rem;
+         font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo",
+               "Malgun Gothic", Roboto, sans-serif; }
+  h1 { font-size: 1.5rem; margin-bottom: .25rem; }
+  h2 { font-size: 1.125rem; margin-top: 2.25rem; padding-bottom: .35rem;
+       border-bottom: 1px solid currentColor; border-color: rgba(128,128,128,.35); }
+  .meta { color: #767676; font-size: .875rem; margin-top: 0; }
+  ol { padding-left: 1.25rem; }
+  li { margin: .5rem 0; }
+  a { color: #0969da; }
+  hr { margin: 3rem 0; border: 0; border-top: 1px solid rgba(128,128,128,.35); }
+</style>
+</head>
+<body>
+
+<h1>개인정보처리방침</h1>
+<p class="meta">바로 (Baro · app.baro)<br>
+시행일 2026년 12월 18일</p>
+
+<h2>1. 수집하거나 전송되는 정보</h2>
+<p>앱은 계정 가입 없이 사용하며, 이름·연락처·위치 정보를 수집하지 않습니다. 다만 앱에 포함된
+Google 광고·사용 통계 SDK를 통해 아래 정보가 Google로 전송될 수 있습니다.</p>
+<ul>
+  <li><strong>광고(Google AdMob, play-services-ads 25.5.0)</strong>: 광고 ID, IP 주소, 기기·앱 정보,
+  광고 상호작용 정보</li>
+  <li><strong>사용 통계(Firebase Analytics)</strong>: 앱 인스턴스 ID, 기기·앱 정보(기기 모델, OS 버전,
+  앱 버전 등), 앱 사용 이벤트(앱 실행, 후레시 토글, 카운터·스탑워치 사용, 볼륨 조절, 투명도·아이콘 크기
+  변경, 위치 잠금·그룹 설정 등)</li>
+</ul>
+<p>이 정보는 광고 게재, 앱 사용 통계·기능 개선 목적으로 사용됩니다. 사용자가 만든 버튼 설정·그룹·위치·
+카운터·언어·제어 센터 순서 등 앱 기능 데이터는 기기 안에만 저장되며 개발자 서버로 전송되지 않습니다.
+앱 실행 통계에는 <strong>사용자가 실행한 앱의 패키지명이나 설치 앱 목록을 포함하지 않습니다</strong>.</p>
+
+<h2>2. 앱 권한과 사용 목적</h2>
+<ul>
+  <li><strong>다른 앱 위에 표시(<code>SYSTEM_ALERT_WINDOW</code>)</strong>: 다른 앱을 쓰는 동안 화면 위에
+  플로팅 버튼과 제어 팝업을 표시하는 데에만 사용합니다.</li>
+  <li><strong>시스템 설정 변경(<code>WRITE_SETTINGS</code>)</strong>: 시스템 제어 센터 팝업에서 화면 밝기와
+  자동 밝기를 조절하는 데에만 사용합니다.</li>
+  <li><strong>알림(<code>POST_NOTIFICATIONS</code>, Android 13 이상)</strong>: 포그라운드 서비스가 실행 중임을
+  알리는 상태 알림을 표시하는 데에만 사용합니다. 거부해도 플로팅 버튼은 동작합니다.</li>
+  <li><strong>Wi-Fi·네트워크 상태(<code>ACCESS_WIFI_STATE</code>, <code>ACCESS_NETWORK_STATE</code>)</strong>:
+  제어 센터에서 Wi-Fi·모바일 데이터의 현재 상태를 표시하는 데에만 사용합니다.</li>
+  <li><strong>블루투스(<code>BLUETOOTH</code>, <code>BLUETOOTH_CONNECT</code>)</strong>: 블루투스 상태 표시와
+  Android 12 이하에서의 켜기/끄기 전환에만 사용합니다. Android 13 이상에서는 블루투스 설정 화면을 엽니다.</li>
+  <li><strong>설치된 앱 조회</strong>: 버튼에 넣을 앱을 사용자가 고를 수 있도록 실행 가능한 앱 목록과 이름을
+  기기 안에서만 읽습니다. 이 목록은 저장하거나 외부로 전송하지 않습니다.</li>
+  <li><strong>후레시</strong>: 카메라의 손전등 기능(<code>CameraManager.setTorchMode</code>)만 사용하며
+  카메라 권한·사진·동영상 접근은 요청하지 않습니다.</li>
+</ul>
+<p>앱은 접근성 서비스를 사용하지 않으며, 다른 앱의 화면 내용이나 입력을 읽지 않습니다.</p>
+
+<h2>3. 광고</h2>
+<p>앱은 홈 화면 하단 배너, 버튼 추가 시 보상형 광고, 종료 확인 팝업의 배너에서 Google AdMob을 사용합니다.
+Google의 개인정보 처리 방식은
+<a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google 파트너 사이트 정책</a>을
+따릅니다. 기기 설정에서 광고 ID를 재설정하거나 맞춤 광고를 끌 수 있습니다.</p>
+
+<h2>4. 사용 통계 (Firebase Analytics)</h2>
+<p>앱은 기능 사용 통계를 위해 Google Firebase Analytics를 사용하며, 1항에 적은 앱 인스턴스 ID·기기 및 앱
+정보·사용 이벤트가 Google로 전송됩니다. 이 정보는 개인을 식별하는 데 사용되지 않습니다. 자세한 처리 방식은
+<a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase 개인정보 보호 안내</a>와
+<a href="https://policies.google.com/privacy" rel="noopener">Google 개인정보처리방침</a>을 따릅니다.</p>
+
+<h2>5. 보관 및 삭제</h2>
+<p>앱은 버튼 설정·그룹·위치·카운터·아이콘 크기·투명도·언어·제어 센터 순서 등 사용자 데이터를
+<strong>기기 안에만</strong> 저장하며 개발자 서버에는 저장하지 않습니다. 설정 내보내기 파일은 사용자가 고른
+위치에만 저장됩니다. Android 기기 백업 설정에 따라 일부 설정이 사용자의 Google 계정 백업에 포함될 수
+있으며, 보상 관련 정보는 백업에서 제외되어 있습니다. 앱을 삭제하면 기기 안의 데이터가 함께 삭제됩니다.
+광고·통계를 위해 Google에 전송된 정보는 Google의 보관·삭제 정책을 따릅니다.</p>
+
+<h2>6. 아동</h2>
+<p>이 앱은 만 13세 미만 아동을 대상으로 하지 않습니다.</p>
+
+<h2>7. 문의</h2>
+<p>개인정보 관련 문의: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a></p>
+
+<hr>
+
+<h1 id="en">Privacy Policy</h1>
+<p class="meta">Baro (app.baro)<br>
+Effective date: December 18, 2026</p>
+
+<h2>1. Information collected or transmitted</h2>
+<p>The app needs no account and does not collect your name, contact details or location. However,
+the Google advertising and usage-analytics SDKs included in the app may send the following
+information to Google.</p>
+<ul>
+  <li><strong>Ads (Google AdMob, play-services-ads 25.5.0)</strong>: advertising ID, IP address,
+  device and app information, and ad interaction data.</li>
+  <li><strong>Usage analytics (Firebase Analytics)</strong>: app instance ID, device and app
+  information (device model, OS version, app version, etc.), and app usage events (app launch,
+  flashlight toggle, counter and stopwatch use, volume control, transparency and icon size changes,
+  position lock and group settings, etc.).</li>
+</ul>
+<p>This information is used to serve ads and to measure app usage and improve features. Data you
+create in the app, such as button settings, groups, positions, counters, language and
+control-center order, is stored on the device only and is not sent to the developer's servers.
+Usage analytics do <strong>not</strong> include the package names of the apps you open or your
+list of installed apps.</p>
+
+<h2>2. Permissions and how they are used</h2>
+<ul>
+  <li><strong>Display over other apps (<code>SYSTEM_ALERT_WINDOW</code>)</strong>: used only to show
+  floating buttons and control popups over other apps.</li>
+  <li><strong>Modify system settings (<code>WRITE_SETTINGS</code>)</strong>: used only to adjust
+  screen brightness and auto brightness from the system control-center popup.</li>
+  <li><strong>Notifications (<code>POST_NOTIFICATIONS</code>, Android 13+)</strong>: used only to show
+  the foreground-service status notification. Floating buttons still work if you deny it.</li>
+  <li><strong>Wi-Fi and network state (<code>ACCESS_WIFI_STATE</code>, <code>ACCESS_NETWORK_STATE</code>)</strong>:
+  used only to display the current Wi-Fi and mobile data state in the control center.</li>
+  <li><strong>Bluetooth (<code>BLUETOOTH</code>, <code>BLUETOOTH_CONNECT</code>)</strong>: used only to
+  display Bluetooth state and to toggle it on Android 12 and below. On Android 13 and later the app
+  opens the Bluetooth settings screen.</li>
+  <li><strong>Installed apps query</strong>: the list and names of launchable apps are read on the
+  device only so you can pick an app for a button. The list is not stored or transmitted.</li>
+  <li><strong>Flashlight</strong>: uses only the camera torch (<code>CameraManager.setTorchMode</code>).
+  It does not request camera permission or access photos or videos.</li>
+</ul>
+<p>The app does not use an Accessibility Service and does not read the screen content or input of
+other apps.</p>
+
+<h2>3. Ads</h2>
+<p>The app uses Google AdMob for the bottom banner on the home screen, the rewarded ad when adding
+a button, and the banner in the exit confirmation dialog. Google's handling of data is described
+at <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google's partner sites policy</a>.
+You can reset your advertising ID or turn off ad personalization in device settings.</p>
+
+<h2>4. Usage analytics (Firebase Analytics)</h2>
+<p>The app uses Google Firebase Analytics to measure feature usage. As described in section 1, the
+app instance ID, device and app information, and usage events are sent to Google. This information
+is not used to identify you. See the
+<a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase Privacy and Security</a>
+page and the <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a>
+for details.</p>
+
+<h2>5. Retention and deletion</h2>
+<p>The app stores user data such as button settings, groups, positions, counters, icon size,
+transparency, language and control-center order <strong>on the device only</strong> and not on any
+developer server. Exported settings files are saved only where you choose. Depending on your
+Android device backup settings, some settings may be included in your Google account backup;
+reward-related data is excluded. Uninstalling the app deletes the data on the device. Information
+sent to Google for ads and analytics is retained and deleted according to Google's policies.</p>
+
+<h2>6. Children</h2>
+<p>The app is not directed to children under 13.</p>
+
+<h2>7. Contact</h2>
+<p>Privacy inquiries: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a></p>
+
+</body>
+</html>

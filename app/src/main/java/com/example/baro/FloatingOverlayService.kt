@@ -39,11 +39,9 @@ import android.widget.TextView
 import android.net.wifi.WifiManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
-import androidx.core.view.isNotEmpty
-import androidx.core.view.isVisible
 import androidx.core.graphics.toColorInt
+import androidx.core.view.isVisible
 import androidx.core.net.toUri
 import android.provider.Settings
 import android.util.TypedValue
@@ -124,6 +122,7 @@ class FloatingOverlayService : Service() {
             stopSelf()
             return
         }
+        FlashlightHelper.registerStateCallback(this)
         initGuideOverlay()
         createFloatingButtons()
     }
@@ -164,7 +163,8 @@ class FloatingOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_UPDATE_SIZE -> updateAllButtonSizes()
-            ACTION_UPDATE_BUTTONS, ACTION_UPDATE_SETTINGS -> recreateFloatingButtons()
+            ACTION_UPDATE_BUTTONS -> recreateFloatingButtons()
+            ACTION_UPDATE_SETTINGS -> refreshSettingsInPlace()
         }
         return START_STICKY
     }
@@ -193,11 +193,41 @@ class FloatingOverlayService : Service() {
         createFloatingButtons()
     }
 
+    /**
+     * 버튼을 다시 만들지 않고 설정 변경(투명도·그룹 색·표시 여부)만 바로 반영한다.
+     * 돌아가는 스탑워치·카운터 상태를 유지하기 위해 recreate 대신 사용한다.
+     */
+    private fun refreshSettingsInPlace() {
+        for (view in floatingViews) {
+            val container = view as? FrameLayout ?: continue
+            val index = container.tag as? Int ?: continue
+            val strokeColor = getBorderColorForGroup(AppPrefs.getButtonGroup(this, index))
+            (container.background as? GradientDrawable)?.setStroke(4, strokeColor)
+        }
+        applySubButtonsVisibility()
+        applyTransparency()
+    }
+
     private fun getOverlayTextSize(buttonSize: Int, pkg: String?): Float = when (pkg) {
         "ACTION_STOPWATCH" -> (buttonSize * 0.09f).coerceIn(7f, 18f)
         "ACTION_COUNTER" -> (buttonSize * 0.12f).coerceIn(6f, 20f)
         "ACTION_VOLUME" -> (buttonSize * 0.11f).coerceIn(6f, 20f)
         else -> (buttonSize * 0.22f).coerceIn(10f, 32f)
+    }
+
+    private fun actionLabel(pkg: String, lang: String): String = when (pkg) {
+        "ACTION_FLASHLIGHT" -> Strings.get(this, "flashlight", lang)
+        "ACTION_COUNTER" -> Strings.get(this, "counter", lang)
+        "ACTION_STOPWATCH" -> Strings.get(this, "stopwatch", lang)
+        "ACTION_VOLUME" -> Strings.get(this, "volume_control", lang)
+        "ACTION_WIFI" -> Strings.get(this, "wifi_toggle", lang)
+        "ACTION_BLUETOOTH" -> Strings.get(this, "bluetooth_toggle", lang)
+        "ACTION_DATA" -> Strings.get(this, "data_toggle", lang)
+        "ACTION_GPS" -> Strings.get(this, "gps_toggle", lang)
+        "ACTION_RINGER" -> Strings.get(this, "ringer_toggle", lang)
+        "ACTION_DARK_MODE" -> Strings.get(this, "dark_mode_toggle", lang)
+        "ACTION_SYSTEM_PANEL" -> Strings.get(this, "system_panel", lang)
+        else -> pkg
     }
 
     private fun getScreenSize(): Pair<Int, Int> {
@@ -565,6 +595,7 @@ class FloatingOverlayService : Service() {
             background = backgroundDrawable
             setPadding(0, 0, 0, 0)
             tag = "MAIN_BUTTON"
+            contentDescription = Strings.get(this@FloatingOverlayService, "app_menu_title", AppPrefs.getLanguage(this@FloatingOverlayService))
         }
 
         ensureNoOverlap(container.layoutParams as WindowManager.LayoutParams, buttonSize, container)
@@ -742,12 +773,10 @@ class FloatingOverlayService : Service() {
     }
 
     private fun getPanelItemOrder(): List<String> {
-        val default = listOf("wifi", "bluetooth", "data", "gps", "ringer", "dark", "volume", "brightness")
-        val saved = AppPrefs.getPanelItemOrder(this)
-        val known = default.toSet()
-        val result = saved.filter { it in known }.toMutableList()
-        for (id in default) if (id !in result) result.add(id)
-        return result
+        // 사용자가 편집해 저장한 목록을 그대로 존중한다. 아직 저장한 적이 없을 때만 기본 목록을 쓴다.
+        if (!AppPrefs.hasPanelItemOrder(this)) return AppPrefs.DEFAULT_PANEL_ITEMS
+        val known = AppPrefs.DEFAULT_PANEL_ITEMS.toSet()
+        return AppPrefs.getPanelItemOrder(this).filter { it in known }.distinct()
     }
 
     private fun savePanelItemOrder(order: List<String>) {
@@ -878,11 +907,11 @@ class FloatingOverlayService : Service() {
         titleRow.addView(editButton)
         rootLayout.addView(titleRow)
 
-        val itemsList = mutableListOf<SystemItem>()
+        val itemsList = mutableListOf<Pair<String, SystemItem>>()
         for (id in getPanelItemOrder()) {
             when (id) {
                 "wifi" -> itemsList.add(
-                    SystemItem(
+                    id to SystemItem(
                         iconRes = R.drawable.ic_qs_wifi,
                         offIconRes = R.drawable.ic_qs_wifi_off,
                         label = Strings.get(this@FloatingOverlayService, "tile_wifi", lang),
@@ -904,7 +933,7 @@ class FloatingOverlayService : Service() {
                                     @Suppress("DEPRECATION")
                                     wifiManager.isWifiEnabled = !wifiManager.isWifiEnabled
                                 }
-                                showToast(if (lang == "en") "Wi-Fi Toggled" else "Wi-Fi 토글됨")
+                                showToast(Strings.get(this@FloatingOverlayService, "wifi_toggled_toast", lang))
                             }
                             dismissSystemPanelPopup()
                         },
@@ -916,7 +945,7 @@ class FloatingOverlayService : Service() {
                     ),
                 )
                 "bluetooth" -> itemsList.add(
-                    SystemItem(
+                    id to SystemItem(
                         iconRes = R.drawable.ic_qs_bluetooth,
                         offIconRes = R.drawable.ic_qs_bluetooth_off,
                         label = Strings.get(this@FloatingOverlayService, "tile_bluetooth", lang),
@@ -935,7 +964,7 @@ class FloatingOverlayService : Service() {
                                     bluetoothToggleLegacy(ba)
                                 }.getOrDefault(false)
                                 if (toggled) {
-                                    showToast(if (lang == "en") "Bluetooth Toggled" else "블루투스 토글됨")
+                                    showToast(Strings.get(this@FloatingOverlayService, "bluetooth_toggled_toast", lang))
                                 } else {
                                     val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                                     startActivity(intent)
@@ -954,7 +983,7 @@ class FloatingOverlayService : Service() {
                     ),
                 )
                 "data" -> itemsList.add(
-                    SystemItem(
+                    id to SystemItem(
                         iconRes = R.drawable.ic_qs_data,
                         offIconRes = R.drawable.ic_qs_data_off,
                         label = Strings.get(this@FloatingOverlayService, "tile_data", lang),
@@ -983,7 +1012,7 @@ class FloatingOverlayService : Service() {
                     ),
                 )
                 "gps" -> itemsList.add(
-                    SystemItem(
+                    id to SystemItem(
                         iconRes = R.drawable.ic_qs_location,
                         offIconRes = R.drawable.ic_qs_location_off,
                         label = Strings.get(this@FloatingOverlayService, "tile_gps", lang),
@@ -1002,7 +1031,7 @@ class FloatingOverlayService : Service() {
                     ),
                 )
                 "ringer" -> itemsList.add(
-                    SystemItem(
+                    id to SystemItem(
                         iconRes = R.drawable.ic_qs_ringer,
                         label = Strings.get(this@FloatingOverlayService, "tile_ringer", lang),
                         onColor = 0xFFF59E0B.toInt(),
@@ -1013,8 +1042,11 @@ class FloatingOverlayService : Service() {
                             @Suppress("DEPRECATION")
                             audioManager.ringerMode = if (mannersOn) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_VIBRATE
                             showToast(
-                                if (lang == "en") { if (mannersOn) "Manners Mode Off" else "Manners Mode On" }
-                                else { if (mannersOn) "매너모드 해제" else "매너모드 켜짐" },
+                                Strings.get(
+                                    this@FloatingOverlayService,
+                                    if (mannersOn) "manners_off_toast" else "manners_on_toast",
+                                    lang,
+                                ),
                             )
                         },
                         onLongPress = {
@@ -1025,7 +1057,7 @@ class FloatingOverlayService : Service() {
                     ),
                 )
                 "dark" -> itemsList.add(
-                    SystemItem(
+                    id to SystemItem(
                         iconRes = R.drawable.ic_qs_dark,
                         label = Strings.get(this@FloatingOverlayService, "tile_dark", lang),
                         onColor = 0xFF7C3AED.toInt(),
@@ -1045,15 +1077,14 @@ class FloatingOverlayService : Service() {
             }
         }
 
-        val grid = GridLayout(this).apply {
-            columnCount = 3
-        }
         val spacing = (8 * density).toInt()
         val tileWidth = (popupWidth - 56 - spacing * 4) / 3
         val tileHeight = (43 * density).toInt()
         val tileUpdates = mutableListOf<() -> Unit>()
+        val tileViews = mutableMapOf<String, View>()
 
-        for ((iconRes, offIconRes, label, onColor, isOn, onTap, onLongPress) in itemsList) {
+        for ((id, item) in itemsList) {
+            val (iconRes, offIconRes, label, onColor, isOn, onTap, onLongPress) = item
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -1111,21 +1142,7 @@ class FloatingOverlayService : Service() {
                 true
             }
 
-            grid.addView(
-                tile,
-                GridLayout.LayoutParams().apply {
-                    width = tileWidth
-                    height = tileHeight
-                    setMargins(spacing / 2, spacing / 2, spacing / 2, spacing / 2)
-                },
-            )
-        }
-        var lastGrid: GridLayout? = null
-
-        fun flushGrid() {
-            val g = lastGrid ?: return
-            if (g.isNotEmpty()) rootLayout.addView(g)
-            lastGrid = null
+            tileViews[id] = tile
         }
 
         val audioManagerForPanel = getSystemService(AUDIO_SERVICE) as AudioManager
@@ -1249,9 +1266,27 @@ class FloatingOverlayService : Service() {
             return row
         }
 
+        var currentGrid: GridLayout? = null
+        fun addTileToCurrentGrid(id: String) {
+            val tile = tileViews[id] ?: return
+            val grid = currentGrid ?: GridLayout(this).apply { columnCount = 3 }.also {
+                currentGrid = it
+                rootLayout.addView(it)
+            }
+            (tile.parent as? ViewGroup)?.removeView(tile)
+            grid.addView(
+                tile,
+                GridLayout.LayoutParams().apply {
+                    width = tileWidth
+                    height = tileHeight
+                    setMargins(spacing / 2, spacing / 2, spacing / 2, spacing / 2)
+                },
+            )
+        }
+
         for (id in getPanelItemOrder()) {
             if (id == "volume") {
-                flushGrid()
+                currentGrid = null
                 rootLayout.addView(
                     makeSliderRow(
                         labelText = Strings.get(this@FloatingOverlayService, "pill_muted", lang),
@@ -1292,7 +1327,7 @@ class FloatingOverlayService : Service() {
                     ),
                 )
             } else if (id == "brightness") {
-                flushGrid()
+                currentGrid = null
                 val canWriteSettings = Settings.System.canWrite(this)
                 val brightnessInit = runCatching {
                     Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
@@ -1348,7 +1383,7 @@ class FloatingOverlayService : Service() {
                                 )
                                 showToast(Strings.get(this@FloatingOverlayService, if (autoOn) "manual_brightness_toast" else "auto_brightness_toast", lang))
                             }.onFailure {
-                                showToast(if (lang == "en") "Permission required" else "시스템 설정 권한이 필요합니다.")
+                                showToast(Strings.get(this@FloatingOverlayService, "write_settings_permission_toast", lang))
                             }
                             dismissSystemPanelPopup()
                             showSystemPanelPopup(anchorView)
@@ -1356,12 +1391,9 @@ class FloatingOverlayService : Service() {
                     ),
                 )
             } else {
-                if (lastGrid == null) {
-                    lastGrid = grid
-                }
+                addTileToCurrentGrid(id)
             }
         }
-        flushGrid()
 
         val hintText = TextView(this).apply {
             text = Strings.get(this@FloatingOverlayService, "system_panel_hint", lang)
@@ -1442,8 +1474,11 @@ class FloatingOverlayService : Service() {
         isSystemPanelShowingFlag = true
         try {
             windowManager.addView(fullScreenContainer, fullScreenContainer.layoutParams)
-        } catch (_: Throwable) {}
-        resetSystemPanelDismissTimer()
+            resetSystemPanelDismissTimer()
+        } catch (_: Throwable) {
+            systemPanelMenuView = null
+            isSystemPanelShowingFlag = false
+        }
     }
 
     private fun showPanelEditDialog(anchorView: View) {
@@ -1478,7 +1513,7 @@ class FloatingOverlayService : Service() {
                 showSystemPanelPopup(anchorView)
             }
             .setNeutralButton(Strings.get(this, "panel_edit_reset", lang)) { _, _ ->
-                savePanelItemOrder(emptyList())
+                savePanelItemOrder(AppPrefs.DEFAULT_PANEL_ITEMS)
                 showSystemPanelPopup(anchorView)
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -1571,7 +1606,6 @@ class FloatingOverlayService : Service() {
                     AppPrefs.setPositionLocked(this, newLocked)
                     BaroAnalytics.logPositionLockToggle(this, newLocked)
                     dismissPopupMenu()
-                    recreateFloatingButtons()
                     showToast(if (newLocked) Strings.get(this, "locked_toast", lang) else Strings.get(this, "unlocked_toast", lang))
                 },
                 onLongPress = {},
@@ -1993,10 +2027,17 @@ class FloatingOverlayService : Service() {
             addView(rootLayout, popupContainerParams)
         }
 
-        popupMenuView = fullScreenContainer
-        isPopupMenuShowing = true
-        windowManager.addView(fullScreenContainer, fullScreenContainer.layoutParams)
-        applyTransparency()
+        popupMenuView = null
+        isPopupMenuShowing = false
+        try {
+            windowManager.addView(fullScreenContainer, fullScreenContainer.layoutParams)
+            popupMenuView = fullScreenContainer
+            isPopupMenuShowing = true
+            applyTransparency()
+        } catch (_: Exception) {
+            popupMenuView = null
+            isPopupMenuShowing = false
+        }
     }
 
     private fun applySubButtonsVisibility() {
@@ -2038,6 +2079,16 @@ class FloatingOverlayService : Service() {
                 setColor(0x88000000.toInt())
             }
 
+            val langForLabel = AppPrefs.getLanguage(this)
+            val buttonLabel = when {
+                pkg.isNullOrEmpty() -> Strings.get(this, "no_app", langForLabel)
+                pkg.startsWith("ACTION_") -> actionLabel(pkg, langForLabel)
+                else -> runCatching {
+                    val appInfo = packageManager.getApplicationInfo(pkg, 0)
+                    packageManager.getApplicationLabel(appInfo).toString()
+                }.getOrDefault(pkg)
+            }
+
             val container = FrameLayout(this).apply {
                 layoutParams = WindowManager.LayoutParams(
                     buttonSize,
@@ -2056,6 +2107,7 @@ class FloatingOverlayService : Service() {
                 background = backgroundDrawable
                 setPadding(0, 0, 0, 0)
                 tag = i
+                contentDescription = buttonLabel
             }
 
             ensureNoOverlap(container.layoutParams as WindowManager.LayoutParams, buttonSize, container)
@@ -2194,7 +2246,7 @@ class FloatingOverlayService : Service() {
                     @Suppress("SetTextI18n")
                     textView.text = "0"
                     BaroAnalytics.logCounterUse(this, "reset", 0)
-                    showToast("카운터 리셋 완료!")
+                    showToast(Strings.get(this, "counter_reset", AppPrefs.getLanguage(this)))
                 } else if (pkg == "ACTION_STOPWATCH") {
                     isTimerRunning = false
                     handler.removeCallbacks(timerRunnable)
@@ -2202,7 +2254,7 @@ class FloatingOverlayService : Service() {
                     @Suppress("SetTextI18n")
                     textView.text = "00:00"
                     BaroAnalytics.logStopwatchUse(this, "reset")
-                    showToast("타이머 리셋 완료!")
+                    showToast(Strings.get(this, "timer_reset", AppPrefs.getLanguage(this)))
                 }
             }
 
@@ -2316,9 +2368,10 @@ class FloatingOverlayService : Service() {
                             if (!hasLongPressed) {
                                 when (pkg) {
                                     "ACTION_FLASHLIGHT" -> {
-                                        FlashlightHelper.toggle(this)
-                                        BaroAnalytics.logFlashlightToggle(this, FlashlightHelper.isTorchOn)
-                                        recreateFloatingButtons()
+                                        // 전체 버튼을 다시 만들면 돌아가는 스탑워시가 초기화되므로 아이콘 색만 바로 바꾼다.
+                                        val torchOn = FlashlightHelper.toggle(this)
+                                        BaroAnalytics.logFlashlightToggle(this, torchOn)
+                                        imageView.setColorFilter(if (torchOn) "#FFD700".toColorInt() else "#94A3B8".toColorInt())
                                     }
                                     "ACTION_COUNTER" -> {
                                         val now = System.currentTimeMillis()
@@ -2329,7 +2382,8 @@ class FloatingOverlayService : Service() {
                                             AppPrefs.setCounter(this, i, newCount)
                                             textView.text = newCount.toString()
                                             BaroAnalytics.logCounterUse(this, "decrement", newCount)
-                                            showToast("카운터 -1 (현재: $newCount)")
+                                            val lang = AppPrefs.getLanguage(this)
+                                            showToast(String.format(Strings.get(this, "counter_decrement_toast", lang), newCount))
                                         } else {
                                             val count = AppPrefs.incrementCounter(this, i)
                                             textView.text = count.toString()
@@ -2342,11 +2396,11 @@ class FloatingOverlayService : Service() {
                                         if (isTimerRunning) {
                                             handler.post(timerRunnable)
                                             BaroAnalytics.logStopwatchUse(this, "start")
-                                            showToast("타이머 시작")
+                                            showToast(Strings.get(this, "timer_start", AppPrefs.getLanguage(this)))
                                         } else {
                                             handler.removeCallbacks(timerRunnable)
                                             BaroAnalytics.logStopwatchUse(this, "pause")
-                                            showToast("타이머 정지")
+                                            showToast(Strings.get(this, "timer_stop", AppPrefs.getLanguage(this)))
                                         }
                                     }
                                     "ACTION_VOLUME" -> {
@@ -2375,39 +2429,61 @@ class FloatingOverlayService : Service() {
                                         }
                                         startActivity(intent)
                                     }
+                                    "ACTION_DATA" -> {
+                                        val intent = Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        startActivity(intent)
+                                    }
                                     "ACTION_RINGER" -> {
                                         val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
                                         val lang = AppPrefs.getLanguage(this)
-                                        when (audioManager.ringerMode) {
-                                            AudioManager.RINGER_MODE_NORMAL -> {
-                                                audioManager.ringerMode = AudioManager.RINGER_MODE_VIBRATE
-                                                showToast(if (lang == "en") "Vibrate Mode" else "진동 모드")
+                                        val changed = runCatching {
+                                            when (audioManager.ringerMode) {
+                                                AudioManager.RINGER_MODE_NORMAL -> {
+                                                    audioManager.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                                                    showToast(Strings.get(this, "ringer_vibrate_toast", lang))
+                                                }
+                                                AudioManager.RINGER_MODE_VIBRATE -> {
+                                                    audioManager.ringerMode = AudioManager.RINGER_MODE_SILENT
+                                                    showToast(Strings.get(this, "ringer_silent_toast", lang))
+                                                }
+                                                else -> {
+                                                    audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                                                    showToast(Strings.get(this, "ringer_normal_toast", lang))
+                                                }
                                             }
-                                            AudioManager.RINGER_MODE_VIBRATE -> {
-                                                audioManager.ringerMode = AudioManager.RINGER_MODE_SILENT
-                                                showToast(if (lang == "en") "Silent Mode" else "무음 모드")
-                                            }
-                                            else -> {
-                                                audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
-                                                showToast(if (lang == "en") "Ringing Mode" else "벨소리 모드")
+                                        }.isSuccess
+                                        if (!changed) {
+                                            runCatching {
+                                                startActivity(
+                                                    Intent(Settings.ACTION_SOUND_SETTINGS).apply {
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                )
                                             }
                                         }
-                                        recreateFloatingButtons()
                                     }
                                     "ACTION_DARK_MODE" -> {
-                                        val nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                                        val newMode = if (nightMode == Configuration.UI_MODE_NIGHT_YES) {
-                                            AppCompatDelegate.MODE_NIGHT_NO
-                                        } else {
-                                            AppCompatDelegate.MODE_NIGHT_YES
-                                        }
-                                        AppCompatDelegate.setDefaultNightMode(newMode)
+                                        // Android 일반 앱은 시스템 다크모드를 직접 바꿀 수 없으므로 디스플레이(다크모드) 설정을 연다.
                                         val lang = AppPrefs.getLanguage(this)
-                                        showToast(if (lang == "en") "Dark Mode Toggled" else "다크모드 토글됨")
+                                        val displayIntent = Intent(Settings.ACTION_DISPLAY_SETTINGS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        runCatching { startActivity(displayIntent) }.onFailure {
+                                            runCatching {
+                                                startActivity(
+                                                    Intent(Settings.ACTION_SETTINGS).apply {
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        showToast(Strings.get(this, "dark_mode_settings_toast", lang))
                                     }
                                     else -> {
                                         if (pkg.isNullOrEmpty()) {
-                                            showToast("지정된 앱이 없습니다. 메인 화면으로 이동합니다.")
+                                            showToast(Strings.get(this, "no_func_toast", AppPrefs.getLanguage(this)))
                                             val launchIntent = Intent(this, MainActivity::class.java).apply {
                                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                                             }
@@ -2416,7 +2492,7 @@ class FloatingOverlayService : Service() {
                                             val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
                                             if (launchIntent != null) {
                                                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                BaroAnalytics.logAppLaunch(this, pkg)
+                                                BaroAnalytics.logAppLaunch(this)
                                                 startActivity(launchIntent)
                                             }
                                         }
@@ -2455,7 +2531,7 @@ class FloatingOverlayService : Service() {
                         child.layoutParams = imageParams
                     }
                     is TextView -> {
-                        child.textSize = (newSize * 0.15f).coerceIn(9f, 15f)
+                        child.textSize = getOverlayTextSize(newSize, null)
                     }
                 }
             }
@@ -2497,10 +2573,11 @@ class FloatingOverlayService : Service() {
 
     private fun startForegroundService() {
         val channelId = "floating_overlay_channel"
+        val lang = AppPrefs.getLanguage(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Floating Overlay Service",
+                Strings.get(this, "notification_channel_name", lang),
                 NotificationManager.IMPORTANCE_LOW,
             )
             val manager = getSystemService(NotificationManager::class.java)
@@ -2508,8 +2585,8 @@ class FloatingOverlayService : Service() {
         }
 
         val notification: Notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("플로팅 앱 실행 중")
-            .setContentText("화면에 플로팅 버튼이 표시되어 있습니다.")
+            .setContentTitle(Strings.get(this, "service_title", lang))
+            .setContentText(Strings.get(this, "service_text", lang))
             .setSmallIcon(R.drawable.ic_flashlight)
             .build()
 
@@ -2518,6 +2595,7 @@ class FloatingOverlayService : Service() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        FlashlightHelper.unregisterStateCallback()
         popupDismissHandler.removeCallbacks(popupDismissRunnable)
         systemPanelDismissHandler.removeCallbacks(systemPanelDismissRunnable)
         removeGuideOverlay()

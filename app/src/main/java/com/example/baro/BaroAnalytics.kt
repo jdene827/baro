@@ -23,11 +23,9 @@ object BaroAnalytics {
         }
     }
 
-    fun logAppLaunch(context: Context, packageName: String) {
-        val bundle = Bundle().apply {
-            putString("target_package", packageName)
-        }
-        logEvent(context, "app_launch", bundle)
+    fun logAppLaunch(context: Context) {
+        // 사용자가 지정한 앱의 패키지명은 전송하지 않는다(설치 앱 목록 노출 우려 방지).
+        logEvent(context, "app_launch")
     }
 
     fun logFlashlightToggle(context: Context, isOn: Boolean) {

@@ -161,6 +161,7 @@ private data class PickerAction(
     val icon: String,
     val title: String,
     val desc: String,
+    val tint: Color,
     val onClick: () -> Unit
 )
 
@@ -168,9 +169,11 @@ const val BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/8191783887"
 const val REWARDED_AD_UNIT_ID = "ca-app-pub-1638720085697677/7263126854"
 const val EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/7339847542"
 
-private const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/8191783887"
-private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-1638720085697677/7263126854"
-private const val TEST_EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-1638720085697677/7339847542"
+private const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
+private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+private const val TEST_EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
+
+const val PRIVACY_POLICY_URL = "https://jdene827g.github.io/baro/privacy.html"
 
 private val ACTIVE_BANNER_AD_UNIT_ID =
     if (BuildConfig.USE_TEST_ADS) TEST_BANNER_AD_UNIT_ID else BANNER_AD_UNIT_ID
@@ -262,7 +265,7 @@ private object RewardedAdManager {
                     val request = pendingRequest
                     if (request != null) {
                         pendingRequest = null
-                        Toast.makeText(context, "보상형 광고를 불러오지 못했습니다. 다시 시도해 주세요.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, Strings.get(context, "rewarded_ad_load_fail", AppPrefs.getLanguage(context)), Toast.LENGTH_SHORT).show()
                         request.onFinished()
                     }
                 }
@@ -287,14 +290,14 @@ private object RewardedAdManager {
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() { finish(reloadNextAd = true) }
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                Toast.makeText(activity, "보상형 광고를 표시하지 못했습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, Strings.get(activity, "rewarded_ad_show_fail", AppPrefs.getLanguage(activity)), Toast.LENGTH_SHORT).show()
                 finish(reloadNextAd = true)
             }
         }
         try {
             ad.show(activity) { request.onRewardEarned() }
         } catch (_: RuntimeException) {
-            Toast.makeText(activity, "보상형 광고를 표시하지 못했습니다.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, Strings.get(activity, "rewarded_ad_show_fail", AppPrefs.getLanguage(activity)), Toast.LENGTH_SHORT).show()
             finish(reloadNextAd = true)
         }
     }
@@ -305,7 +308,7 @@ fun showRewardedAd(context: Context, onRewardEarned: () -> Unit, onAdClosed: () 
 }
 
 @Composable
-fun GoogleAdBanner(position: String) {
+fun GoogleAdBanner() {
     val context = LocalContext.current
     val currentAdUnitId = ACTIVE_BANNER_AD_UNIT_ID
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
@@ -358,9 +361,10 @@ fun FloatingAppScreen() {
         )
     }
 
-    var hasCameraPermission by remember {
+    var hasNotificationPermission by remember {
         mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         )
     }
 
@@ -374,11 +378,12 @@ fun FloatingAppScreen() {
     var isPositionLocked by remember { mutableStateOf(AppPrefs.isPositionLocked(context)) }
     var isGroupingOn by remember { mutableStateOf(AppPrefs.isGroupingEnabled(context)) }
     var currentLang by remember { mutableStateOf(AppPrefs.getLanguage(context)) }
+    var languageMode by remember { mutableStateOf(AppPrefs.getLanguageMode(context)) }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
-        hasCameraPermission = isGranted
+        hasNotificationPermission = isGranted
     }
 
     DisposableEffect(lifecycleOwner, context) {
@@ -387,13 +392,16 @@ fun FloatingAppScreen() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     hasPermission = Settings.canDrawOverlays(context)
                 }
-                hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                hasNotificationPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                 isServiceActive = isServiceRunning(context, FloatingOverlayService::class.java)
                 isSubButtonsVisible = AppPrefs.isSubButtonsVisible(context)
                 isTransparentMode = AppPrefs.isTransparentMode(context)
                 transparencyAlpha = AppPrefs.getTransparencyAlpha(context)
                 isPositionLocked = AppPrefs.isPositionLocked(context)
                 isGroupingOn = AppPrefs.isGroupingEnabled(context)
+                languageMode = AppPrefs.getLanguageMode(context)
+                currentLang = AppPrefs.getLanguage(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -768,7 +776,7 @@ fun FloatingAppScreen() {
                     .background(IOSBackground)
                     .navigationBarsPadding()
             ) {
-                GoogleAdBanner("하단")
+                GoogleAdBanner()
             }
         }
     ) { innerPadding ->
@@ -841,6 +849,11 @@ fun FloatingAppScreen() {
                                 )
                                 context.startActivity(intent)
                             } else {
+                                // Android 13+ 에서는 실행 상태 알림을 보여 주기 위해 알림 권한을 요청한다.
+                                // 거부해도 오버레이 자체는 정상 동작한다.
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                     context.startForegroundService(serviceIntent)
                                 } else {
@@ -1133,7 +1146,7 @@ fun FloatingAppScreen() {
                                         context.startService(intent)
                                     }
                                 },
-                                valueRange = 0.2f..1.0f,
+                                valueRange = 0.1f..1.0f,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
@@ -1227,16 +1240,131 @@ fun FloatingAppScreen() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = Strings.get(context, "camera_permission_label", currentLang),
+                                text = Strings.get(context, "notification_permission_label", currentLang),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = IOSSubText
                             )
-                            Text(
-                                text = if (hasCameraPermission) Strings.get(context, "camera_permission_ok", currentLang) else Strings.get(context, "camera_permission_denied", currentLang),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (hasCameraPermission) IOSGreen else IOSRed
-                            )
+                            val notificationGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || hasNotificationPermission
+                            if (notificationGranted) {
+                                Text(
+                                    text = Strings.get(context, "notification_permission_ok", currentLang),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = IOSGreen
+                                )
+                            } else {
+                                Surface(
+                                    onClick = {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = IOSBlue
+                                ) {
+                                    Text(
+                                        text = Strings.get(context, "permission_btn", currentLang),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "language_label", currentLang),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        val autoLabelKey = if (java.util.Locale.getDefault().language.equals("ko", ignoreCase = true)) {
+                            "language_auto_ko"
+                        } else {
+                            "language_auto_en"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("auto" to autoLabelKey, "ko" to "language_ko", "en" to "language_en").forEach { (mode, labelKey) ->
+                                val selected = languageMode == mode
+                                Surface(
+                                    onClick = {
+                                        AppPrefs.setLanguage(context, mode)
+                                        languageMode = AppPrefs.getLanguageMode(context)
+                                        currentLang = AppPrefs.getLanguage(context)
+                                        if (isServiceRunning(context, FloatingOverlayService::class.java)) {
+                                            val intent = Intent(context, FloatingOverlayService::class.java).apply {
+                                                action = FloatingOverlayService.ACTION_UPDATE_SETTINGS
+                                            }
+                                            context.startService(intent)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) IOSBlue else IOSCardBorder,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        Text(
+                                            text = Strings.get(context, labelKey, currentLang),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))
+                        runCatching { context.startActivity(intent) }.onFailure {
+                            Toast.makeText(
+                                context,
+                                Strings.get(context, "privacy_policy_open_failed", currentLang),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "privacy_policy_title", currentLang),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = Strings.get(context, "privacy_policy_desc", currentLang),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = IOSSubText
+                        )
                     }
                 }
             }
@@ -1430,6 +1558,7 @@ fun FloatingAppScreen() {
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -1485,7 +1614,8 @@ fun FloatingAppScreen() {
                                 PickerAction(
                                     icon = "💡",
                                     title = Strings.get(context, "flashlight", currentLang),
-                                    desc = Strings.get(context, "flashlight_desc", currentLang)
+                                    desc = Strings.get(context, "flashlight_desc", currentLang),
+                                    tint = Color(0xFFFFD60A)
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_FLASHLIGHT")
@@ -1496,7 +1626,8 @@ fun FloatingAppScreen() {
                                 PickerAction(
                                     icon = "⚙️",
                                     title = Strings.get(context, "system_panel", currentLang),
-                                    desc = Strings.get(context, "system_panel_desc", currentLang)
+                                    desc = Strings.get(context, "system_panel_desc", currentLang),
+                                    tint = Color(0xFF0A84FF)
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_SYSTEM_PANEL")
@@ -1507,7 +1638,8 @@ fun FloatingAppScreen() {
                                 PickerAction(
                                     icon = "🔢",
                                     title = Strings.get(context, "counter", currentLang),
-                                    desc = Strings.get(context, "counter_desc", currentLang)
+                                    desc = Strings.get(context, "counter_desc", currentLang),
+                                    tint = Color(0xFF30D158)
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_COUNTER")
@@ -1518,10 +1650,95 @@ fun FloatingAppScreen() {
                                 PickerAction(
                                     icon = "⏱️",
                                     title = Strings.get(context, "stopwatch", currentLang),
-                                    desc = Strings.get(context, "stopwatch_desc", currentLang)
+                                    desc = Strings.get(context, "stopwatch_desc", currentLang),
+                                    tint = Color(0xFFBF5AF2)
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_STOPWATCH")
+                                    buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                    selectedButtonIndex = null
+                                    updateServiceButtons(context)
+                                },
+                                PickerAction(
+                                    icon = "🔊",
+                                    title = Strings.get(context, "volume_control", currentLang),
+                                    desc = Strings.get(context, "volume_desc", currentLang),
+                                    tint = Color(0xFFFACC15)
+                                ) {
+                                    val idx = selectedButtonIndex!!
+                                    AppPrefs.setPackage(context, idx, "ACTION_VOLUME")
+                                    buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                    selectedButtonIndex = null
+                                    updateServiceButtons(context)
+                                },
+                                PickerAction(
+                                    icon = "📶",
+                                    title = Strings.get(context, "wifi_toggle", currentLang),
+                                    desc = Strings.get(context, "wifi_desc", currentLang),
+                                    tint = Color(0xFF2563EB)
+                                ) {
+                                    val idx = selectedButtonIndex!!
+                                    AppPrefs.setPackage(context, idx, "ACTION_WIFI")
+                                    buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                    selectedButtonIndex = null
+                                    updateServiceButtons(context)
+                                },
+                                PickerAction(
+                                    icon = "🔷",
+                                    title = Strings.get(context, "bluetooth_toggle", currentLang),
+                                    desc = Strings.get(context, "bluetooth_desc", currentLang),
+                                    tint = Color(0xFF0EA5E9)
+                                ) {
+                                    val idx = selectedButtonIndex!!
+                                    AppPrefs.setPackage(context, idx, "ACTION_BLUETOOTH")
+                                    buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                    selectedButtonIndex = null
+                                    updateServiceButtons(context)
+                                },
+                                PickerAction(
+                                    icon = "📡",
+                                    title = Strings.get(context, "data_toggle", currentLang),
+                                    desc = Strings.get(context, "data_desc", currentLang),
+                                    tint = Color(0xFF16A34A)
+                                ) {
+                                    val idx = selectedButtonIndex!!
+                                    AppPrefs.setPackage(context, idx, "ACTION_DATA")
+                                    buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                    selectedButtonIndex = null
+                                    updateServiceButtons(context)
+                                },
+                                PickerAction(
+                                    icon = "📍",
+                                    title = Strings.get(context, "gps_toggle", currentLang),
+                                    desc = Strings.get(context, "gps_desc", currentLang),
+                                    tint = Color(0xFFE11D48)
+                                ) {
+                                    val idx = selectedButtonIndex!!
+                                    AppPrefs.setPackage(context, idx, "ACTION_GPS")
+                                    buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                    selectedButtonIndex = null
+                                    updateServiceButtons(context)
+                                },
+                                PickerAction(
+                                    icon = "🔔",
+                                    title = Strings.get(context, "ringer_toggle", currentLang),
+                                    desc = Strings.get(context, "ringer_desc", currentLang),
+                                    tint = Color(0xFFF59E0B)
+                                ) {
+                                    val idx = selectedButtonIndex!!
+                                    AppPrefs.setPackage(context, idx, "ACTION_RINGER")
+                                    buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                    selectedButtonIndex = null
+                                    updateServiceButtons(context)
+                                },
+                                PickerAction(
+                                    icon = "🌙",
+                                    title = Strings.get(context, "dark_mode_toggle", currentLang),
+                                    desc = Strings.get(context, "dark_mode_desc", currentLang),
+                                    tint = Color(0xFF7C3AED)
+                                ) {
+                                    val idx = selectedButtonIndex!!
+                                    AppPrefs.setPackage(context, idx, "ACTION_DARK_MODE")
                                     buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
                                     selectedButtonIndex = null
                                     updateServiceButtons(context)
@@ -1535,12 +1752,7 @@ fun FloatingAppScreen() {
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         rowItems.forEach { action ->
-                                            val tileBgColor = when (action.title) {
-                                                Strings.get(context, "flashlight", currentLang) -> Color(0xFFFFD60A).copy(alpha = 0.2f)
-                                                Strings.get(context, "system_panel", currentLang) -> Color(0xFF0A84FF).copy(alpha = 0.2f)
-                                                Strings.get(context, "counter", currentLang) -> Color(0xFF30D158).copy(alpha = 0.2f)
-                                                else -> Color(0xFFBF5AF2).copy(alpha = 0.2f)
-                                            }
+                                            val tileBgColor = action.tint.copy(alpha = 0.2f)
 
                                             Surface(
                                                 onClick = action.onClick,
@@ -1796,6 +2008,7 @@ fun ButtonRowItem(
                     "ACTION_BLUETOOTH" -> Strings.get(context, "bluetooth_toggle", currentLang)
                     "ACTION_GPS" -> Strings.get(context, "gps_toggle", currentLang)
                     "ACTION_RINGER" -> Strings.get(context, "ringer_toggle", currentLang)
+                    "ACTION_DATA" -> Strings.get(context, "data_toggle", currentLang)
                     "ACTION_DARK_MODE" -> Strings.get(context, "dark_mode_toggle", currentLang)
                     "ACTION_SYSTEM_PANEL" -> Strings.get(context, "system_panel", currentLang)
                     else -> pkg
@@ -1825,7 +2038,7 @@ fun ButtonRowItem(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "${Strings.get(context, "btn_prefix")}${index + 1}",
+                            text = "${Strings.get(context, "btn_prefix", currentLang)}${index + 1}",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -1834,7 +2047,7 @@ fun ButtonRowItem(
                             color = IOSCardBorder
                         ) {
                             Text(
-                                text = Strings.get(context, "drag_reorder_hint"),
+                                text = Strings.get(context, "drag_reorder_hint", currentLang),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = IOSSubText
@@ -1879,8 +2092,8 @@ fun ButtonRowItem(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(Strings.get(context, "group"), style = MaterialTheme.typography.bodySmall, color = IOSSubText)
-                listOf(1 to Strings.get(context, "group_1"), 2 to Strings.get(context, "group_2"), 3 to Strings.get(context, "group_3")).forEach { (grpId, label) ->
+                Text(Strings.get(context, "group", currentLang), style = MaterialTheme.typography.bodySmall, color = IOSSubText)
+                listOf(1 to Strings.get(context, "group_1", currentLang), 2 to Strings.get(context, "group_2", currentLang), 3 to Strings.get(context, "group_3", currentLang)).forEach { (grpId, label) ->
                     val chipColor = when(grpId) {
                         1 -> IOSRed
                         2 -> IOSOrange
@@ -1929,7 +2142,7 @@ fun ButtonRowItem(
                     color = IOSBlue
                 ) {
                     Text(
-                        text = Strings.get(context, "change"),
+                        text = Strings.get(context, "change", currentLang),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
@@ -1942,7 +2155,7 @@ fun ButtonRowItem(
                         onClick = onDeleteClick,
                         contentPadding = PaddingValues(2.dp)
                     ) {
-                        Text(Strings.get(context, "delete"), style = MaterialTheme.typography.labelSmall, color = IOSRed, fontWeight = FontWeight.Bold)
+                        Text(Strings.get(context, "delete", currentLang), style = MaterialTheme.typography.labelSmall, color = IOSRed, fontWeight = FontWeight.Bold)
                     }
                 }
             }
