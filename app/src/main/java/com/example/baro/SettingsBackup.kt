@@ -7,8 +7,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.max
-import kotlin.math.min
 
 object SettingsBackup {
     const val FORMAT_VERSION = 1
@@ -41,11 +39,7 @@ object SettingsBackup {
         }
         root.put("exportedAt", isoFormat.format(Date()))
 
-        val versionName = runCatching {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrDefault("1.2.13")
-        root.put("appVersionName", versionName)
+        root.put("appVersionName", BuildConfig.VERSION_NAME)
 
         val settings = JSONObject()
         settings.put("language", AppPrefs.getLanguageMode(context))
@@ -62,7 +56,11 @@ object SettingsBackup {
         }
         settings.put("mainButton", mainButtonObj)
 
-        val panelList = AppPrefs.getPanelItemOrder(context)
+        val panelList = if (AppPrefs.hasPanelItemOrder(context)) {
+            AppPrefs.getPanelItemOrder(context)
+        } else {
+            AppPrefs.DEFAULT_PANEL_ITEMS
+        }
         val panelArray = JSONArray()
         for (item in panelList) {
             panelArray.put(item)
@@ -138,7 +136,7 @@ object SettingsBackup {
         val validButtonSize = if (hasButtonSize) settings.optInt("buttonSize", 120).coerceIn(100, 200) else null
 
         val hasTransparency = settings.has("transparencyAlpha")
-        val validAlpha = if (hasTransparency) settings.optDouble("transparencyAlpha", 1.0).toFloat().coerceIn(0.15f, 1.0f) else null
+        val validAlpha = if (hasTransparency) settings.optDouble("transparencyAlpha", 1.0).toFloat().coerceIn(AppPrefs.MIN_TRANSPARENCY_ALPHA, 1.0f) else null
 
         val positionLocked = if (settings.has("positionLocked")) settings.optBoolean("positionLocked") else null
         val groupingEnabled = if (settings.has("groupingEnabled")) settings.optBoolean("groupingEnabled") else null
@@ -167,10 +165,11 @@ object SettingsBackup {
         }
 
         val currentCount = AppPrefs.getButtonCount(context)
-        val fileButtonCount = settings.optInt("buttonCount", settings.optJSONArray("buttons")?.length() ?: currentCount)
-        val finalButtonCount = max(currentCount, fileButtonCount).coerceAtMost(AppPrefs.MAX_FREE_BUTTON_COUNT)
-
         val buttonsArray = settings.optJSONArray("buttons")
+        val fileButtonCount = settings.optInt("buttonCount", buttonsArray?.length() ?: currentCount)
+        // 현재 기기 개수가 아니라 백업 파일의 버튼 개수를 반영한다(파일에 2개만 있으면 2개만 복원).
+        val finalButtonCount = fileButtonCount.coerceIn(AppPrefs.MIN_BUTTON_COUNT, AppPrefs.MAX_FREE_BUTTON_COUNT)
+
         val validatedButtons = mutableListOf<ValidatedButton>()
 
         var totalButtonsInFile = 0
@@ -216,23 +215,36 @@ object SettingsBackup {
             AppPrefs.setMainButtonPosition(context, validMainX, validMainY)
         }
         if (panelItemOrderList != null) {
-            AppPrefs.savePanelItemOrder(context, panelItemOrderList)
+            // 예전 백업 파일은 기본값(미설정)을 빈 배열로 내보냈으므로, 빈 배열은 기본 목록으로 복원한다.
+            val restoredPanelOrder = if (panelItemOrderList.isEmpty()) AppPrefs.DEFAULT_PANEL_ITEMS else panelItemOrderList
+            AppPrefs.savePanelItemOrder(context, restoredPanelOrder)
         }
 
         AppPrefs.setButtonCount(context, finalButtonCount)
 
-        for (btn in validatedButtons) {
-            if (btn.index < finalButtonCount) {
-                AppPrefs.setPackage(context, btn.index, btn.pkg)
-                AppPrefs.setPosition(context, btn.index, btn.x, btn.y)
-                AppPrefs.setButtonGroup(context, btn.index, btn.group)
-                AppPrefs.setEnabled(context, btn.index, btn.enabled)
-                AppPrefs.setCounter(context, btn.index, btn.counter)
+        val byIndex = validatedButtons.filter { it.index < finalButtonCount }.associateBy { it.index }
+        val highestSlot = maxOf(
+            currentCount,
+            finalButtonCount,
+            (validatedButtons.maxOfOrNull { it.index } ?: -1) + 1
+        )
+        for (i in 0 until highestSlot) {
+            val btn = byIndex[i]
+            if (i < finalButtonCount && btn != null) {
+                AppPrefs.setPackage(context, i, btn.pkg)
+                AppPrefs.setPosition(context, i, btn.x, btn.y)
+                AppPrefs.setButtonGroup(context, i, btn.group)
+                AppPrefs.setEnabled(context, i, btn.enabled)
+                AppPrefs.setCounter(context, i, btn.counter)
+            } else {
+                // 백업 파일에 없는 슬롯과 줄어든 버튼 개수 밖의 남는 슬롯은 정리한다.
+                AppPrefs.clearButtonSlot(context, i)
             }
         }
 
-        val appliedButtons = validatedButtons.count { it.index < finalButtonCount }
-        val skippedButtons = (totalButtonsInFile - AppPrefs.MAX_FREE_BUTTON_COUNT).coerceAtLeast(0)
+        val appliedButtons = byIndex.size
+        val skippedButtons = validatedButtons.count { it.index >= finalButtonCount } +
+            (totalButtonsInFile - validatedButtons.size).coerceAtLeast(0)
         return ImportResult.Success(appliedButtons, skippedButtons)
     }
 }

@@ -29,7 +29,12 @@ object AppPrefs {
     private const val KEY_LANGUAGE = "app_language"
     private const val KEY_LAST_UPDATE_PROMPT_TIME = "last_update_prompt_time"
     private const val DEFAULT_BUTTON_COUNT = 3
+    const val MIN_BUTTON_COUNT = 1
     const val MAX_FREE_BUTTON_COUNT = 10
+    const val MIN_TRANSPARENCY_ALPHA = 0.10f
+    val DEFAULT_PANEL_ITEMS: List<String> = listOf(
+        "wifi", "bluetooth", "data", "gps", "ringer", "dark", "volume", "brightness"
+    )
 
     @Volatile
     private var cachedPrefs: SharedPreferences? = null
@@ -161,13 +166,13 @@ object AppPrefs {
     }
 
     fun getButtonCount(context: Context): Int {
-        // 기존에 2개만 쓰던 사용자는 3개가 되고(손해 없음), 4개 이상 쓰던 사용자는 개수·배치·패키지가 그대로 유지됨
+        // 기본은 3개며, 사용자가 삭제해 1개까지 줄일 수 있다. 4개 이상 쓰던 사용자는 개수·배치·패키지가 그대로 유지된다.
         val count = rewardPreferences(context).getInt(KEY_REWARDED_BUTTON_COUNT, DEFAULT_BUTTON_COUNT)
-        return count.coerceAtLeast(DEFAULT_BUTTON_COUNT)
+        return count.coerceAtLeast(MIN_BUTTON_COUNT)
     }
 
     fun setButtonCount(context: Context, count: Int) {
-        rewardPreferences(context).edit().putInt(KEY_REWARDED_BUTTON_COUNT, count.coerceAtLeast(DEFAULT_BUTTON_COUNT)).apply()
+        rewardPreferences(context).edit().putInt(KEY_REWARDED_BUTTON_COUNT, count.coerceAtLeast(MIN_BUTTON_COUNT)).apply()
     }
 
     fun addFreeButton(context: Context): Int {
@@ -203,7 +208,7 @@ object AppPrefs {
 
     fun deleteButton(context: Context, index: Int) {
         val count = getButtonCount(context)
-        if (count <= 1) return
+        if (count <= MIN_BUTTON_COUNT) return
         val prefs = getPrefs(context)
         val rewardPrefs = rewardPreferences(context)
         val editor = prefs.edit()
@@ -234,6 +239,17 @@ object AppPrefs {
 
         editor.apply()
         rewardEditor.putInt(KEY_REWARDED_BUTTON_COUNT, count - 1).apply()
+    }
+
+    fun clearButtonSlot(context: Context, index: Int) {
+        getPrefs(context).edit()
+            .remove("$KEY_BUTTON_PACKAGE$index")
+            .remove("$KEY_BUTTON_X$index")
+            .remove("$KEY_BUTTON_Y$index")
+            .remove("$KEY_COUNTER$index")
+            .remove("$KEY_BUTTON_ENABLED$index")
+            .remove("$KEY_BUTTON_GROUP$index")
+            .apply()
     }
 
     fun getCounter(context: Context, index: Int): Int {
@@ -293,12 +309,12 @@ object AppPrefs {
 
     fun getTransparencyAlpha(context: Context): Float {
         val prefs = getPrefs(context)
-        return prefs.getFloat(KEY_TRANSPARENCY_ALPHA, 1.0f).coerceIn(0.15f, 1.0f)
+        return prefs.getFloat(KEY_TRANSPARENCY_ALPHA, 1.0f).coerceIn(MIN_TRANSPARENCY_ALPHA, 1.0f)
     }
 
     fun setTransparencyAlpha(context: Context, alpha: Float) {
         val prefs = getPrefs(context)
-        prefs.edit().putFloat(KEY_TRANSPARENCY_ALPHA, alpha.coerceIn(0.15f, 1.0f)).apply()
+        prefs.edit().putFloat(KEY_TRANSPARENCY_ALPHA, alpha.coerceIn(MIN_TRANSPARENCY_ALPHA, 1.0f)).apply()
     }
 
     fun getMainButtonPosition(context: Context, defaultX: Int = 40, defaultY: Int = 100): Pair<Int, Int> {
@@ -403,6 +419,10 @@ object AppPrefs {
         prefs.edit().putLong(KEY_LAST_UPDATE_PROMPT_TIME, timeMillis).apply()
     }
 
+    fun hasPanelItemOrder(context: Context): Boolean {
+        return getPrefs(context).contains(KEY_PANEL_ITEM_ORDER)
+    }
+
     fun getPanelItemOrder(context: Context): List<String> {
         val prefs = getPrefs(context)
         val raw = prefs.getString(KEY_PANEL_ITEM_ORDER, null) ?: return emptyList()
@@ -413,5 +433,9 @@ object AppPrefs {
         getPrefs(context).edit()
             .putString(KEY_PANEL_ITEM_ORDER, order.joinToString(","))
             .apply()
+    }
+
+    fun resetPanelItemOrder(context: Context) {
+        getPrefs(context).edit().remove(KEY_PANEL_ITEM_ORDER).apply()
     }
 }
