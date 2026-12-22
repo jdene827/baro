@@ -26,12 +26,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -39,9 +42,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -174,6 +179,7 @@ private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/522435
 private const val TEST_EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
 
 const val PRIVACY_POLICY_URL = "https://jdene827g.github.io/baro/privacy.html"
+const val PLAY_STORE_WEB_URL = "https://play.google.com/store/apps/details?id=app.baro"
 
 private val ACTIVE_BANNER_AD_UNIT_ID =
     if (BuildConfig.USE_TEST_ADS) TEST_BANNER_AD_UNIT_ID else BANNER_AD_UNIT_ID
@@ -284,6 +290,8 @@ private object RewardedAdManager {
             if (didFinish) return
             didFinish = true
             isShowing = false
+            // 보상형 광고가 닫힌 시각 — 인앱 리뷰 요청의 광고 직후 쿨다운에 쓴다.
+            applicationContext?.let { AppPrefs.setReviewLastAdTime(it, System.currentTimeMillis()) }
             request.onFinished()
             if (reloadNextAd) loadAd()
         }
@@ -379,6 +387,7 @@ fun FloatingAppScreen() {
     var isGroupingOn by remember { mutableStateOf(AppPrefs.isGroupingEnabled(context)) }
     var currentLang by remember { mutableStateOf(AppPrefs.getLanguage(context)) }
     var languageMode by remember { mutableStateOf(AppPrefs.getLanguageMode(context)) }
+    var resumeTick by remember { mutableIntStateOf(0) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -402,6 +411,7 @@ fun FloatingAppScreen() {
                 isGroupingOn = AppPrefs.isGroupingEnabled(context)
                 languageMode = AppPrefs.getLanguageMode(context)
                 currentLang = AppPrefs.getLanguage(context)
+                resumeTick++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -548,6 +558,16 @@ fun FloatingAppScreen() {
     var isWatchingAd by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
     var pendingUpdateInfo by remember { mutableStateOf<Pair<com.google.android.play.core.appupdate.AppUpdateInfo, com.google.android.play.core.appupdate.AppUpdateManager>?>(null) }
+
+    // 인앱 리뷰: 화면이 다시 보일 때만(첫 구성 제외) 조건을 조용히 검사한다.
+    LaunchedEffect(resumeTick) {
+        if (resumeTick == 0) return@LaunchedEffect
+        delay(1500L) // 첫 프레임·화면 전환 직후가 아닌 안정된 뒤에 조용히 검사
+        val activity = context as? Activity
+        if (activity != null && !isWatchingAd && !showExitDialog) {
+            InAppReviewManager.maybeRequestReview(activity)
+        }
+    }
 
     LaunchedEffect(Unit) {
         val activity = context as? Activity
@@ -1403,6 +1423,78 @@ fun FloatingAppScreen() {
             item {
                 Surface(
                     onClick = {
+                        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
+                        val played = runCatching { context.startActivity(market) }.isSuccess
+                        if (!played) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_STORE_WEB_URL)))
+                            }.onFailure {
+                                Toast.makeText(context, Strings.get(context, "rate_review_open_failed", currentLang), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "rate_review_title", currentLang),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = Strings.get(context, "rate_review_desc", currentLang),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = IOSSubText
+                        )
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, Strings.get(context, "recommend_share_text", currentLang))
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(send, Strings.get(context, "recommend_chooser_title", currentLang)))
+                        }.onFailure {
+                            Toast.makeText(context, Strings.get(context, "recommend_share_fail", currentLang), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    color = IOSCardBackground,
+                    border = BorderStroke(1.dp, IOSCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = Strings.get(context, "recommend_title", currentLang),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = Strings.get(context, "recommend_desc", currentLang),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = IOSSubText
+                        )
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    onClick = {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))
                         runCatching { context.startActivity(intent) }.onFailure {
                             Toast.makeText(
@@ -2061,6 +2153,23 @@ fun ButtonRowItem(
     ) {
         var groupState by remember(index, refreshTrigger) { mutableStateOf(AppPrefs.getButtonGroup(context, index)) }
 
+        val isAppButton = !pkg.isNullOrEmpty() && !pkg.startsWith("ACTION_")
+        var labelText by remember(index, pkg, refreshTrigger) {
+            mutableStateOf(if (isAppButton) AppPrefs.getButtonLabel(context, index).orEmpty() else "")
+        }
+        var labelDirty by remember(index, pkg) { mutableStateOf(false) }
+        var wasLabelFocused by remember(index, pkg) { mutableStateOf(false) }
+        val focusManager = LocalFocusManager.current
+        DisposableEffect(index, pkg) {
+            onDispose {
+                // 라벨을 고치고 다른 화면으로 바로 떠나도 플로팅 버튼에 반영되게 한다.
+                if (labelDirty) {
+                    labelDirty = false
+                    updateServiceButtons(context)
+                }
+            }
+        }
+
         val resolvedLabel = remember(pkg, currentLang) {
             if (pkg.isNullOrEmpty()) {
                 Strings.get(context, "no_app", currentLang)
@@ -2148,6 +2257,60 @@ fun ButtonRowItem(
                         uncheckedTrackColor = IOSCardBorder
                     ),
                     modifier = Modifier.scale(0.85f)
+                )
+            }
+
+            if (isAppButton) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = labelText,
+                    onValueChange = { newValue ->
+                        val limited = newValue.take(24)
+                        labelText = limited
+                        labelDirty = true
+                        AppPrefs.setButtonLabel(context, index, limited)
+                    },
+                    placeholder = {
+                        Text(
+                            text = Strings.get(context, "floating_label_hint", currentLang),
+                            color = IOSSubText,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = Color.White),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        focusManager.clearFocus()
+                        if (labelDirty) {
+                            labelDirty = false
+                            updateServiceButtons(context)
+                        }
+                    }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { state ->
+                            if (state.isFocused) {
+                                wasLabelFocused = true
+                            } else if (wasLabelFocused) {
+                                wasLabelFocused = false
+                                if (labelDirty) {
+                                    labelDirty = false
+                                    updateServiceButtons(context)
+                                }
+                            }
+                        },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = SurfaceCard,
+                        unfocusedContainerColor = SurfaceCard,
+                        focusedBorderColor = AccentCyan,
+                        unfocusedBorderColor = BorderStrokeColor,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedPlaceholderColor = IOSSubText,
+                        unfocusedPlaceholderColor = IOSSubText
+                    )
                 )
             }
 

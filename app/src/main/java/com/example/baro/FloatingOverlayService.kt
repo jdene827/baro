@@ -45,6 +45,7 @@ import androidx.core.graphics.toColorInt
 import androidx.core.view.isVisible
 import androidx.core.net.toUri
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.TypedValue
 import androidx.core.widget.TextViewCompat
 import kotlin.math.abs
@@ -167,6 +168,7 @@ class FloatingOverlayService : Service() {
         const val ACTION_UPDATE_SIZE = "com.example.baro.ACTION_UPDATE_SIZE"
         const val ACTION_UPDATE_BUTTONS = "com.example.baro.ACTION_UPDATE_BUTTONS"
         const val ACTION_UPDATE_SETTINGS = "com.example.baro.ACTION_UPDATE_SETTINGS"
+        private const val TAG_FLOATING_LABEL = "floating_label"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -275,6 +277,26 @@ class FloatingOverlayService : Service() {
         "ACTION_COUNTER" -> (buttonSize * 0.12f).coerceIn(6f, 20f)
         "ACTION_VOLUME" -> (buttonSize * 0.11f).coerceIn(6f, 20f)
         else -> (buttonSize * 0.22f).coerceIn(10f, 32f)
+    }
+
+    /** 플로팅 앱 아이콘 아래에 붙는 라벨(앱 이름/직접 지정)의 글자 크기. */
+    private fun getFloatingLabelTextSize(buttonSize: Int): Float =
+        (buttonSize * 0.075f).coerceIn(7f, 14f)
+
+    /**
+     * 플로팅 버튼 라벨 우선순위:
+     *  1) 사용자가 직접 지정한 라벨
+     *  2) 앱 이름(applicationLabel)
+     *  3) 둘 다 없으면 null → 라벨 숨김(기존 상태 유지)
+     */
+    private fun resolveFloatingLabel(index: Int, pkg: String?): String? {
+        val custom = AppPrefs.getButtonLabel(this, index)?.trim()
+        if (!custom.isNullOrEmpty()) return custom
+        if (pkg.isNullOrEmpty() || pkg.startsWith("ACTION_")) return null
+        return runCatching {
+            val appInfo = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(appInfo).toString().trim()
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     private fun actionLabel(pkg: String, lang: String): String = when (pkg) {
@@ -2295,6 +2317,49 @@ class FloatingOverlayService : Service() {
                 }
             }
 
+            // 앱 아이콘 아래 컴팩트 라벨: 직접 지정 라벨 > 앱 이름 > 없으면 숨김.
+            // 카운터·스탑워치·볼륨의 기존 textView 동작은 그대로 둔다(ACTION_*에는 라벨을 붙이지 않는다).
+            val floatingLabel = if (pkg.isNullOrEmpty() || pkg.startsWith("ACTION_")) null else resolveFloatingLabel(i, pkg)
+            if (!floatingLabel.isNullOrEmpty()) {
+                val labelView = TextView(this).apply {
+                    tag = TAG_FLOATING_LABEL
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                    ).apply {
+                        val side = (buttonSize * 0.06f).toInt().coerceAtLeast(2)
+                        val bottom = (buttonSize * 0.05f).toInt().coerceAtLeast(2)
+                        setMargins(side, 0, side, bottom)
+                    }
+                    text = floatingLabel
+                    textSize = getFloatingLabelTextSize(buttonSize)
+                    setTextColor(Color.WHITE)
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    includeFontPadding = false
+                    setShadowLayer(4f, 0f, 1f, Color.BLACK)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = (buttonSize * 0.03f).coerceAtLeast(3f)
+                        setColor(0xB30F172A.toInt())
+                    }
+                    val padH = (buttonSize * 0.025f).toInt().coerceAtLeast(2)
+                    val padV = (buttonSize * 0.01f).toInt().coerceAtLeast(1)
+                    setPadding(padH, padV, padH, padV)
+                }
+                container.addView(labelView)
+
+                // 라벨이 아래 자리를 차지하도록 아이콘 영역을 아이콘 위쪽으로 올린다.
+                val imageParams = imageView.layoutParams as FrameLayout.LayoutParams
+                val imageMargin = (buttonSize * 0.04f).toInt()
+                val labelSpace = (buttonSize * 0.30f).toInt()
+                imageParams.setMargins(imageMargin, imageMargin, imageMargin, labelSpace)
+                imageView.layoutParams = imageParams
+            }
+
             // 스탑워치 타이머 상태는 서비스가 슬롯별로 관리한다(뷰 로컬 타이머는 재생성 시 중복·초기화됨).
             var isDragging = false
             var startX = 0f
@@ -2433,6 +2498,7 @@ class FloatingOverlayService : Service() {
                             true
                         } else {
                             if (!hasLongPressed) {
+                                AppPrefs.incrementFloatingUseCount(this)
                                 when (pkg) {
                                     "ACTION_FLASHLIGHT" -> {
                                         // 전체 버튼을 다시 만들면 돌아가는 스탑워치가 초기화되므로 아이콘 색만 바로 바꾼다.
@@ -2636,18 +2702,24 @@ class FloatingOverlayService : Service() {
             params.height = newSize
             val index = container.tag as? Int
             val pkg = index?.let { AppPrefs.getPackage(this, index) }
+            val hasFloatingLabel = (0 until container.childCount).any { container.getChildAt(it).tag == TAG_FLOATING_LABEL }
 
             for (childIndex in 0 until container.childCount) {
                 when (val child = container.getChildAt(childIndex)) {
                     is ImageView -> {
                         val imageParams = child.layoutParams as? FrameLayout.LayoutParams ?: continue
                         val imageMargin = (newSize * 0.04f).toInt()
-                        imageMargin.let {
-                            imageParams.setMargins(it, it, it, it)
-                        }
+                        val bottomMargin = if (hasFloatingLabel) (newSize * 0.30f).toInt() else imageMargin
+                        imageParams.setMargins(imageMargin, imageMargin, imageMargin, bottomMargin)
                         child.layoutParams = imageParams
                     }
-                    is TextView -> child.textSize = getOverlayTextSize(newSize, pkg)
+                    is TextView -> {
+                        child.textSize = if (child.tag == TAG_FLOATING_LABEL) {
+                            getFloatingLabelTextSize(newSize)
+                        } else {
+                            getOverlayTextSize(newSize, pkg)
+                        }
+                    }
                 }
             }
 

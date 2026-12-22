@@ -28,6 +28,11 @@ object AppPrefs {
     private const val KEY_BUTTON_GROUP = "button_group_"
     private const val KEY_LANGUAGE = "app_language"
     private const val KEY_LAST_UPDATE_PROMPT_TIME = "last_update_prompt_time"
+    private const val KEY_BUTTON_LABEL = "button_label_"
+    private const val KEY_REVIEW_PROMPT_SHOWN = "review_prompt_shown"
+    private const val KEY_FLOATING_USE_COUNT = "floating_use_count"
+    private const val KEY_REVIEW_FIRST_OPEN_TIME = "review_first_open_time"
+    private const val KEY_REVIEW_LAST_AD_TIME = "review_last_ad_time"
     private const val DEFAULT_BUTTON_COUNT = 3
     const val MIN_BUTTON_COUNT = 1
     const val MAX_FREE_BUTTON_COUNT = 10
@@ -140,7 +145,71 @@ object AppPrefs {
 
     fun setPackage(context: Context, buttonIndex: Int, packageName: String?) {
         val prefs = getPrefs(context)
-        prefs.edit().putString("$KEY_BUTTON_PACKAGE$buttonIndex", packageName).apply()
+        val previous = prefs.getString("$KEY_BUTTON_PACKAGE$buttonIndex", null)
+        val editor = prefs.edit().putString("$KEY_BUTTON_PACKAGE$buttonIndex", packageName)
+        // 다른 앱/기능으로 바꾸면 슬롯에 남아 있던 사용자 지정 라벨은 지운다(새 앱 이름이 기본이 되게).
+        if (previous != packageName) {
+            editor.remove("$KEY_BUTTON_LABEL$buttonIndex")
+        }
+        editor.apply()
+    }
+
+    /** 플로팅 버튼에 사용자가 직접 지정한 라벨. 비어 있으면 null. */
+    fun getButtonLabel(context: Context, buttonIndex: Int): String? {
+        val prefs = getPrefs(context)
+        return prefs.getString("$KEY_BUTTON_LABEL$buttonIndex", null)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** 플로팅 버튼의 사용자 지정 라벨을 저장한다. 비우면 null/빈 문자열로 저장해 기본 앱 이름을 쓰게 한다. */
+    fun setButtonLabel(context: Context, buttonIndex: Int, label: String?) {
+        val prefs = getPrefs(context)
+        val trimmed = label?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            prefs.edit().remove("$KEY_BUTTON_LABEL$buttonIndex").apply()
+        } else {
+            prefs.edit().putString("$KEY_BUTTON_LABEL$buttonIndex", trimmed).apply()
+        }
+    }
+
+    fun isReviewPromptShown(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_REVIEW_PROMPT_SHOWN, false)
+    }
+
+    fun setReviewPromptShown(context: Context, shown: Boolean) {
+        // 평생 최대 1회 요청을 보장하기 위해 commit으로 즉시 기록한다.
+        getPrefs(context).edit().putBoolean(KEY_REVIEW_PROMPT_SHOWN, shown).commit()
+    }
+
+    fun getFloatingUseCount(context: Context): Int {
+        return getPrefs(context).getInt(KEY_FLOATING_USE_COUNT, 0)
+    }
+
+    fun incrementFloatingUseCount(context: Context): Int {
+        val prefs = getPrefs(context)
+        val count = prefs.getInt(KEY_FLOATING_USE_COUNT, 0) + 1
+        prefs.edit().putInt(KEY_FLOATING_USE_COUNT, count).apply()
+        return count
+    }
+
+    fun getReviewFirstOpenTime(context: Context): Long {
+        return getPrefs(context).getLong(KEY_REVIEW_FIRST_OPEN_TIME, 0L)
+    }
+
+    fun ensureReviewFirstOpenTime(context: Context): Long {
+        val prefs = getPrefs(context)
+        val existing = prefs.getLong(KEY_REVIEW_FIRST_OPEN_TIME, 0L)
+        if (existing > 0L) return existing
+        val now = System.currentTimeMillis()
+        prefs.edit().putLong(KEY_REVIEW_FIRST_OPEN_TIME, now).apply()
+        return now
+    }
+
+    fun getReviewLastAdTime(context: Context): Long {
+        return getPrefs(context).getLong(KEY_REVIEW_LAST_AD_TIME, 0L)
+    }
+
+    fun setReviewLastAdTime(context: Context, timeMillis: Long) {
+        getPrefs(context).edit().putLong(KEY_REVIEW_LAST_AD_TIME, timeMillis).apply()
     }
 
     fun getPosition(context: Context, buttonIndex: Int, defaultX: Int, defaultY: Int): Pair<Int, Int> {
@@ -221,6 +290,7 @@ object AppPrefs {
             val nextCounter = prefs.getInt("$KEY_COUNTER${i + 1}", 0)
             val nextEnabled = prefs.getBoolean("$KEY_BUTTON_ENABLED${i + 1}", true)
             val nextGroup = prefs.getInt("$KEY_BUTTON_GROUP${i + 1}", 1)
+            val nextLabel = prefs.getString("$KEY_BUTTON_LABEL${i + 1}", null)
 
             editor.putString("$KEY_BUTTON_PACKAGE$i", nextPkg)
             editor.putInt("$KEY_BUTTON_X$i", nextX)
@@ -228,6 +298,7 @@ object AppPrefs {
             editor.putInt("$KEY_COUNTER$i", nextCounter)
             editor.putBoolean("$KEY_BUTTON_ENABLED$i", nextEnabled)
             editor.putInt("$KEY_BUTTON_GROUP$i", nextGroup)
+            editor.putString("$KEY_BUTTON_LABEL$i", nextLabel)
         }
 
         editor.remove("$KEY_BUTTON_PACKAGE${count - 1}")
@@ -236,6 +307,7 @@ object AppPrefs {
         editor.remove("$KEY_COUNTER${count - 1}")
         editor.remove("$KEY_BUTTON_ENABLED${count - 1}")
         editor.remove("$KEY_BUTTON_GROUP${count - 1}")
+        editor.remove("$KEY_BUTTON_LABEL${count - 1}")
 
         editor.apply()
         rewardEditor.putInt(KEY_REWARDED_BUTTON_COUNT, count - 1).apply()
@@ -249,6 +321,7 @@ object AppPrefs {
             .remove("$KEY_COUNTER$index")
             .remove("$KEY_BUTTON_ENABLED$index")
             .remove("$KEY_BUTTON_GROUP$index")
+            .remove("$KEY_BUTTON_LABEL$index")
             .apply()
     }
 
@@ -378,7 +451,8 @@ object AppPrefs {
             val group: Int,
             val posX: Int,
             val posY: Int,
-            val counter: Int
+            val counter: Int,
+            val label: String?
         )
 
         val buttons = mutableListOf<ButtonData>()
@@ -391,7 +465,8 @@ object AppPrefs {
                     group = getButtonGroup(context, i),
                     posX = pos.first,
                     posY = pos.second,
-                    counter = getCounter(context, i)
+                    counter = getCounter(context, i),
+                    label = getButtonLabel(context, i)
                 )
             )
         }
@@ -401,11 +476,13 @@ object AppPrefs {
 
         for (i in buttons.indices) {
             val b = buttons[i]
+            // setPackage는 패키지가 바뀔 때 라벨을 지우므로, 먼저 패키지를 쓴 뒤 라벨을 되살린다.
             setPackage(context, i, b.pkg)
             setEnabled(context, i, b.enabled)
             setButtonGroup(context, i, b.group)
             setPosition(context, i, b.posX, b.posY)
             setCounter(context, i, b.counter)
+            setButtonLabel(context, i, b.label)
         }
     }
 
