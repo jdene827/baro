@@ -37,6 +37,8 @@ object AppPrefs {
     const val MIN_BUTTON_COUNT = 1
     const val MAX_FREE_BUTTON_COUNT = 10
     const val MIN_TRANSPARENCY_ALPHA = 0.10f
+    /** 플로팅 라벨(직접 지정) 최대 글자 수. 좁은 플로팅 버튼에서 말줄임 없이 읽히는 길이에 맞춘다. */
+    const val MAX_BUTTON_LABEL_LENGTH = 12
     val DEFAULT_PANEL_ITEMS: List<String> = listOf(
         "wifi", "bluetooth", "data", "gps", "ringer", "dark", "volume", "brightness"
     )
@@ -154,20 +156,30 @@ object AppPrefs {
         editor.apply()
     }
 
+    /**
+     * 직접 지정 라벨을 저장·복원용으로 정리한다(앞뒤 공백 제거, 최대 [MAX_BUTTON_LABEL_LENGTH]자).
+     * 비어 있으면 null을 돌려줘 기본 앱 이름을 쓰게 한다.
+     */
+    fun sanitizeButtonLabel(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        return trimmed.take(MAX_BUTTON_LABEL_LENGTH).trim().takeIf { it.isNotEmpty() }
+    }
+
     /** 플로팅 버튼에 사용자가 직접 지정한 라벨. 비어 있으면 null. */
     fun getButtonLabel(context: Context, buttonIndex: Int): String? {
         val prefs = getPrefs(context)
-        return prefs.getString("$KEY_BUTTON_LABEL$buttonIndex", null)?.trim()?.takeIf { it.isNotEmpty() }
+        return sanitizeButtonLabel(prefs.getString("$KEY_BUTTON_LABEL$buttonIndex", null))
     }
 
     /** 플로팅 버튼의 사용자 지정 라벨을 저장한다. 비우면 null/빈 문자열로 저장해 기본 앱 이름을 쓰게 한다. */
     fun setButtonLabel(context: Context, buttonIndex: Int, label: String?) {
         val prefs = getPrefs(context)
-        val trimmed = label?.trim().orEmpty()
-        if (trimmed.isEmpty()) {
+        val sanitized = sanitizeButtonLabel(label)
+        if (sanitized == null) {
             prefs.edit().remove("$KEY_BUTTON_LABEL$buttonIndex").apply()
         } else {
-            prefs.edit().putString("$KEY_BUTTON_LABEL$buttonIndex", trimmed).apply()
+            prefs.edit().putString("$KEY_BUTTON_LABEL$buttonIndex", sanitized).apply()
         }
     }
 

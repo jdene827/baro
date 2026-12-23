@@ -119,6 +119,8 @@ object SettingsBackup {
             btnObj.put("group", AppPrefs.getButtonGroup(context, i))
             btnObj.put("enabled", AppPrefs.isEnabled(context, i))
             btnObj.put("counter", AppPrefs.getCounter(context, i))
+            // 직접 지정 라벨(비어 있으면 null). 키를 항상 넣어 "라벨 없음"과 "구버전 백업(라벨 필드 없음)"을 구분한다.
+            btnObj.put("label", AppPrefs.getButtonLabel(context, i) ?: JSONObject.NULL)
             buttonsArray.put(btnObj)
         }
         settings.put("buttons", buttonsArray)
@@ -134,7 +136,9 @@ object SettingsBackup {
         val y: Int,
         val group: Int,
         val enabled: Boolean,
-        val counter: Int
+        val counter: Int,
+        val label: String?,
+        val labelSpecified: Boolean
     )
 
     fun importJson(context: Context, raw: String): ImportResult {
@@ -222,7 +226,19 @@ object SettingsBackup {
                 val enabled = bObj.optBoolean("enabled", true)
                 val counter = bObj.optInt("counter", 0)
 
-                validatedButtons.add(ValidatedButton(bIndex, rawPkg, x, y, group, enabled, counter))
+                // 라벨은 1.2.17 검토 보완으로 추가된 선택 필드다. 구버전 백업에는 키가 없으므로
+                // 그때는 labelSpecified=false로 두고 기존 동작(패키지 변경 시에만 라벨 제거)을 유지한다.
+                val labelSpecified = bObj.has("label")
+                val parsedLabel = if (labelSpecified && !bObj.isNull("label")) {
+                    AppPrefs.sanitizeButtonLabel(bObj.optString("label", ""))
+                } else {
+                    null
+                }
+                val label = if (!rawPkg.isNullOrBlank() && !rawPkg.startsWith("ACTION_")) parsedLabel else null
+
+                validatedButtons.add(
+                    ValidatedButton(bIndex, rawPkg, x, y, group, enabled, counter, label, labelSpecified)
+                )
             }
         }
 
@@ -269,6 +285,10 @@ object SettingsBackup {
                 AppPrefs.setButtonGroup(context, i, btn.group)
                 AppPrefs.setEnabled(context, i, btn.enabled)
                 AppPrefs.setCounter(context, i, btn.counter)
+                if (btn.labelSpecified) {
+                    // setPackage는 패키지가 바뀔 때 라벨을 지우므로, 패키지를 쓴 뒤에 백업의 라벨을 되살린다.
+                    AppPrefs.setButtonLabel(context, i, btn.label)
+                }
             } else {
                 // 백업 파일에 없는 슬롯과 줄어든 버튼 개수 밖의 남는 슬롯은 정리한다.
                 AppPrefs.clearButtonSlot(context, i)

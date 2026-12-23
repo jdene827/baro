@@ -279,9 +279,22 @@ class FloatingOverlayService : Service() {
         else -> (buttonSize * 0.22f).coerceIn(10f, 32f)
     }
 
-    /** 플로팅 앱 아이콘 아래에 붙는 라벨(앱 이름/직접 지정)의 글자 크기. */
+    /** 플로팅 앱 아이콘 아래에 붙는 라벨(앱 이름/직접 지정)의 글자 크기(sp). */
     private fun getFloatingLabelTextSize(buttonSize: Int): Float =
         (buttonSize * 0.075f).coerceIn(7f, 14f)
+
+    /**
+     * 현재 버튼 크기에서 라벨의 실제 글자 크기(px)와 아이콘 아래 자리(px)를 계산한다.
+     * 기기 밀도·글꼴 배율을 반영해 라벨이 아이콘과 겹치지 않는 최소 자리를 잡는다(FloatingLabelLayout 참고).
+     */
+    private fun getFloatingLabelMetrics(buttonSize: Int): FloatingLabelLayout.Metrics {
+        val desiredTextPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            getFloatingLabelTextSize(buttonSize),
+            resources.displayMetrics,
+        )
+        return FloatingLabelLayout.metrics(buttonSize, desiredTextPx)
+    }
 
     /**
      * 플로팅 버튼 라벨 우선순위:
@@ -2183,7 +2196,8 @@ class FloatingOverlayService : Service() {
             val buttonLabel = when {
                 pkg.isNullOrEmpty() -> Strings.get(this, "no_app", langForLabel)
                 pkg.startsWith("ACTION_") -> actionLabel(pkg, langForLabel)
-                else -> runCatching {
+                // 접근성 읽기(contentDescription)도 화면에 보이는 라벨과 같은 우선순위(직접 지정 > 앱 이름)를 쓴다.
+                else -> resolveFloatingLabel(i, pkg) ?: runCatching {
                     val appInfo = packageManager.getApplicationInfo(pkg, 0)
                     packageManager.getApplicationLabel(appInfo).toString()
                 }.getOrDefault(pkg)
@@ -2321,6 +2335,7 @@ class FloatingOverlayService : Service() {
             // 카운터·스탑워치·볼륨의 기존 textView 동작은 그대로 둔다(ACTION_*에는 라벨을 붙이지 않는다).
             val floatingLabel = if (pkg.isNullOrEmpty() || pkg.startsWith("ACTION_")) null else resolveFloatingLabel(i, pkg)
             if (!floatingLabel.isNullOrEmpty()) {
+                val labelMetrics = getFloatingLabelMetrics(buttonSize)
                 val labelView = TextView(this).apply {
                     tag = TAG_FLOATING_LABEL
                     layoutParams = FrameLayout.LayoutParams(
@@ -2329,11 +2344,12 @@ class FloatingOverlayService : Service() {
                         Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
                     ).apply {
                         val side = (buttonSize * 0.06f).toInt().coerceAtLeast(2)
-                        val bottom = (buttonSize * 0.05f).toInt().coerceAtLeast(2)
+                        val bottom = FloatingLabelLayout.bottomMargin(buttonSize)
                         setMargins(side, 0, side, bottom)
                     }
                     text = floatingLabel
-                    textSize = getFloatingLabelTextSize(buttonSize)
+                    // 글자 크기는 밀도·글꼴 배율을 반영한 px로 계산해 둔 값(FloatingLabelLayout)을 쓴다.
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, labelMetrics.textPx)
                     setTextColor(Color.WHITE)
                     setTypeface(null, Typeface.BOLD)
                     gravity = Gravity.CENTER
@@ -2347,16 +2363,16 @@ class FloatingOverlayService : Service() {
                         setColor(0xB30F172A.toInt())
                     }
                     val padH = (buttonSize * 0.025f).toInt().coerceAtLeast(2)
-                    val padV = (buttonSize * 0.01f).toInt().coerceAtLeast(1)
+                    val padV = FloatingLabelLayout.padV(buttonSize)
                     setPadding(padH, padV, padH, padV)
                 }
                 container.addView(labelView)
 
                 // 라벨이 아래 자리를 차지하도록 아이콘 영역을 아이콘 위쪽으로 올린다.
+                // 기본 19%지만 실제 라벨 높이·큰 글꼴에서 겹치지 않는 최소값은 labelMetrics.spacePx가 보장한다.
                 val imageParams = imageView.layoutParams as FrameLayout.LayoutParams
                 val imageMargin = (buttonSize * 0.04f).toInt()
-                val labelSpace = (buttonSize * 0.30f).toInt()
-                imageParams.setMargins(imageMargin, imageMargin, imageMargin, labelSpace)
+                imageParams.setMargins(imageMargin, imageMargin, imageMargin, labelMetrics.spacePx)
                 imageView.layoutParams = imageParams
             }
 
@@ -2709,15 +2725,28 @@ class FloatingOverlayService : Service() {
                     is ImageView -> {
                         val imageParams = child.layoutParams as? FrameLayout.LayoutParams ?: continue
                         val imageMargin = (newSize * 0.04f).toInt()
-                        val bottomMargin = if (hasFloatingLabel) (newSize * 0.30f).toInt() else imageMargin
+                        val bottomMargin = if (hasFloatingLabel) {
+                            getFloatingLabelMetrics(newSize).spacePx
+                        } else {
+                            imageMargin
+                        }
                         imageParams.setMargins(imageMargin, imageMargin, imageMargin, bottomMargin)
                         child.layoutParams = imageParams
                     }
                     is TextView -> {
-                        child.textSize = if (child.tag == TAG_FLOATING_LABEL) {
-                            getFloatingLabelTextSize(newSize)
+                        if (child.tag == TAG_FLOATING_LABEL) {
+                            val labelMetrics = getFloatingLabelMetrics(newSize)
+                            child.setTextSize(TypedValue.COMPLEX_UNIT_PX, labelMetrics.textPx)
+                            (child.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                                val side = (newSize * 0.06f).toInt().coerceAtLeast(2)
+                                lp.setMargins(side, 0, side, FloatingLabelLayout.bottomMargin(newSize))
+                                child.layoutParams = lp
+                            }
+                            val padH = (newSize * 0.025f).toInt().coerceAtLeast(2)
+                            val padV = FloatingLabelLayout.padV(newSize)
+                            child.setPadding(padH, padV, padH, padV)
                         } else {
-                            getOverlayTextSize(newSize, pkg)
+                            child.textSize = getOverlayTextSize(newSize, pkg)
                         }
                     }
                 }

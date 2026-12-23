@@ -179,7 +179,8 @@ private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/522435
 private const val TEST_EXIT_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
 
 const val PRIVACY_POLICY_URL = "https://jdene827g.github.io/baro/privacy.html"
-const val PLAY_STORE_WEB_URL = "https://play.google.com/store/apps/details?id=app.baro"
+// 실제 applicationId(BuildConfig.APPLICATION_ID = app.baro)와 항상 같은 스토어 주소를 쓴다.
+val PLAY_STORE_WEB_URL = "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}"
 
 private val ACTIVE_BANNER_AD_UNIT_ID =
     if (BuildConfig.USE_TEST_ADS) TEST_BANNER_AD_UNIT_ID else BANNER_AD_UNIT_ID
@@ -423,6 +424,8 @@ fun FloatingAppScreen() {
     var selectedButtonIndex by remember { mutableStateOf<Int?>(null) }
     var refreshTrigger by remember { mutableStateOf(0) }
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
+    // 라벨 입력칸에 포커스가 있는 카드. 입력 중에는 카드 순서 드래그를 끄어 글자 선택·길게 누르기를 가로채지 않는다.
+    var labelEditingIndex by remember { mutableStateOf<Int?>(null) }
     var draggingOffsetY by remember { mutableFloatStateOf(0f) }
     val cardHeightPx = with(LocalDensity.current) { 140.dp.toPx() }
     val listState = rememberLazyListState()
@@ -560,11 +563,14 @@ fun FloatingAppScreen() {
     var pendingUpdateInfo by remember { mutableStateOf<Pair<com.google.android.play.core.appupdate.AppUpdateInfo, com.google.android.play.core.appupdate.AppUpdateManager>?>(null) }
 
     // 인앱 리뷰: 화면이 다시 보일 때만(첫 구성 제외) 조건을 조용히 검사한다.
+    // 플로팅/광고·다이얼로그·앱 선택·라벨 입력 중에는 방해하지 않도록 조용한 상태일 때만 호출한다.
     LaunchedEffect(resumeTick) {
         if (resumeTick == 0) return@LaunchedEffect
         delay(1500L) // 첫 프레임·화면 전환 직후가 아닌 안정된 뒤에 조용히 검사
         val activity = context as? Activity
-        if (activity != null && !isWatchingAd && !showExitDialog) {
+        val busy = isWatchingAd || showExitDialog || pendingImport != null ||
+            pendingUpdateInfo != null || selectedButtonIndex != null || labelEditingIndex != null
+        if (activity != null && !busy && activity.hasWindowFocus()) {
             InAppReviewManager.maybeRequestReview(activity)
         }
     }
@@ -1021,7 +1027,9 @@ fun FloatingAppScreen() {
                             scaleX = if (isBeingDragged) 1.02f else 1f
                             scaleY = if (isBeingDragged) 1.02f else 1f
                         }
-                        .pointerInput(index) {
+                        .pointerInput(index, labelEditingIndex == index) {
+                            // 라벨 입력 중인 카드는 길게 누르기 드래그를 받지 않는다(입력칸의 글자 선택·길게 누르기가 먼저 동작).
+                            if (labelEditingIndex == index) return@pointerInput
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
                                     draggedIndex = index
@@ -1065,6 +1073,9 @@ fun FloatingAppScreen() {
                             )
                         },
                     onSelectClick = { selectedButtonIndex = index },
+                    onLabelEditingChanged = { editing ->
+                        labelEditingIndex = if (editing) index else labelEditingIndex.takeUnless { it == index }
+                    },
                     onToggleEnabled = { enabled ->
                         AppPrefs.setEnabled(context, index, enabled)
                         buttonEnabledStates = List(buttonCount) { i -> AppPrefs.isEnabled(context, i) }
@@ -1423,7 +1434,7 @@ fun FloatingAppScreen() {
             item {
                 Surface(
                     onClick = {
-                        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
+                        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${BuildConfig.APPLICATION_ID}"))
                         val played = runCatching { context.startActivity(market) }.isSuccess
                         if (!played) {
                             runCatching {
@@ -2139,6 +2150,7 @@ fun ButtonRowItem(
     onSelectClick: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onDeleteClick: () -> Unit,
+    onLabelEditingChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     isDragging: Boolean = false,
     dragOffsetY: Float = 0f
@@ -2162,6 +2174,11 @@ fun ButtonRowItem(
         val focusManager = LocalFocusManager.current
         DisposableEffect(index, pkg) {
             onDispose {
+                // 라벨 입력 중에 카드가 화면에서 사라지면 부모의 편집 상태를 해제한다.
+                if (wasLabelFocused) {
+                    wasLabelFocused = false
+                    onLabelEditingChanged(false)
+                }
                 // 라벨을 고치고 다른 화면으로 바로 떠나도 플로팅 버튼에 반영되게 한다.
                 if (labelDirty) {
                     labelDirty = false
@@ -2265,7 +2282,8 @@ fun ButtonRowItem(
                 OutlinedTextField(
                     value = labelText,
                     onValueChange = { newValue ->
-                        val limited = newValue.take(24)
+                        // 좌우로 긴 라벨은 1줄 말줄임(END)이라 플로팅 버튼에서 읽히는 길이(12자)로 제한한다.
+                        val limited = newValue.take(AppPrefs.MAX_BUTTON_LABEL_LENGTH)
                         labelText = limited
                         labelDirty = true
                         AppPrefs.setButtonLabel(context, index, limited)
@@ -2292,8 +2310,10 @@ fun ButtonRowItem(
                         .onFocusChanged { state ->
                             if (state.isFocused) {
                                 wasLabelFocused = true
+                                onLabelEditingChanged(true)
                             } else if (wasLabelFocused) {
                                 wasLabelFocused = false
+                                onLabelEditingChanged(false)
                                 if (labelDirty) {
                                     labelDirty = false
                                     updateServiceButtons(context)
