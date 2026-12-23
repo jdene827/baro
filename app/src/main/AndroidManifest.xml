@@ -17,6 +17,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- 보이스 터치 ON/OFF 버튼(ACTION_VOICE_TOGGLE)이 리모콘 스위치 앱 설치 여부를 확인하고
+             보이스 터치 토글 브로드캐스트(com.jdene.riderremote.ACTION_TOGGLE_VOICE)를 보낼 대상. -->
+        <package android:name="com.jdene.riderremote" />
+        <package android:name="com.jdene.riderremote.test" />
     </queries>
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />

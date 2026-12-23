@@ -54,6 +54,7 @@ object AppPrefs {
         "ACTION_RINGER",
         "ACTION_DATA",
         "ACTION_DARK_MODE",
+        "ACTION_VOICE_TOGGLE",
     )
 
     /**

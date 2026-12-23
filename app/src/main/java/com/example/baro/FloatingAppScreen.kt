@@ -1911,6 +1911,18 @@ fun FloatingAppScreen() {
                                     buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
                                     selectedButtonIndex = null
                                     updateServiceButtons(context)
+                                },
+                                PickerAction(
+                                    icon = "🎙️",
+                                    title = Strings.get(context, "voice_toggle", currentLang),
+                                    desc = Strings.get(context, "voice_toggle_desc", currentLang),
+                                    tint = Color(0xFF14B8A6)
+                                ) {
+                                    val idx = selectedButtonIndex!!
+                                    AppPrefs.setPackage(context, idx, "ACTION_VOICE_TOGGLE")
+                                    buttonPackages = List(buttonCount) { i -> AppPrefs.getPackage(context, i) }
+                                    selectedButtonIndex = null
+                                    updateServiceButtons(context)
                                 }
                             )
 
@@ -2205,6 +2217,7 @@ fun ButtonRowItem(
                     "ACTION_DATA" -> Strings.get(context, "data_toggle", currentLang)
                     "ACTION_DARK_MODE" -> Strings.get(context, "dark_mode_toggle", currentLang)
                     "ACTION_SYSTEM_PANEL" -> Strings.get(context, "system_panel", currentLang)
+                    "ACTION_VOICE_TOGGLE" -> Strings.get(context, "voice_toggle", currentLang)
                     else -> pkg
                 }
             } else {

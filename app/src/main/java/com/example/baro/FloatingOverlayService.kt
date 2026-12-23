@@ -168,6 +168,25 @@ class FloatingOverlayService : Service() {
         const val ACTION_UPDATE_SIZE = "com.example.baro.ACTION_UPDATE_SIZE"
         const val ACTION_UPDATE_BUTTONS = "com.example.baro.ACTION_UPDATE_BUTTONS"
         const val ACTION_UPDATE_SETTINGS = "com.example.baro.ACTION_UPDATE_SETTINGS"
+
+        /** 리모콘 스위치 앱의 보이스 터치 마스터 스위치 토글 브로드캐스트(리모콘 스위치 `VoiceToggleReceiver`가 수신). */
+        const val ACTION_TOGGLE_VOICE = "com.jdene.riderremote.ACTION_TOGGLE_VOICE"
+        const val VOICE_TOGGLE_PACKAGE = "com.jdene.riderremote"
+        const val VOICE_TOGGLE_TEST_PACKAGE = "com.jdene.riderremote.test"
+
+        /**
+         * 보이스 터치 토글 브로드캐스트를 보낼 대상 패키지 우선순위.
+         *  - 테스트 빌드(`BuildConfig.DEBUG` / `app.baro.test`): 나란히 설치한 테스트용 리모콘 스위치(`.test`) 우선
+         *  - 일반 릴리즈 빌드: 정식 리모콘 스위치(`com.jdene.riderremote`) 우선
+         * 앞의 패키지가 없으면 뒤의 패키지로 보내고, 둘 다 없으면 설치 안내 토스트를 띄운다.
+         */
+        fun voiceToggleTargetPackages(isTestBuild: Boolean): List<String> =
+            if (isTestBuild) {
+                listOf(VOICE_TOGGLE_TEST_PACKAGE, VOICE_TOGGLE_PACKAGE)
+            } else {
+                listOf(VOICE_TOGGLE_PACKAGE, VOICE_TOGGLE_TEST_PACKAGE)
+            }
+
         private const val TAG_FLOATING_LABEL = "floating_label"
     }
 
@@ -306,6 +325,7 @@ class FloatingOverlayService : Service() {
         "ACTION_GPS" -> "floating_label_gps"
         "ACTION_RINGER" -> "floating_label_ringer"
         "ACTION_DARK_MODE" -> "floating_label_dark_mode"
+        "ACTION_VOICE_TOGGLE" -> "floating_label_voice_toggle"
         else -> null
     }
 
@@ -345,6 +365,7 @@ class FloatingOverlayService : Service() {
         "ACTION_RINGER" -> Strings.get(this, "ringer_toggle", lang)
         "ACTION_DARK_MODE" -> Strings.get(this, "dark_mode_toggle", lang)
         "ACTION_SYSTEM_PANEL" -> Strings.get(this, "system_panel", lang)
+        "ACTION_VOICE_TOGGLE" -> Strings.get(this, "voice_toggle", lang)
         else -> pkg
     }
 
@@ -883,6 +904,37 @@ class FloatingOverlayService : Service() {
         currentToast?.cancel()
         val toast = Toast.makeText(this, message, Toast.LENGTH_SHORT).apply { show() }
         currentToast = toast
+    }
+
+    /** 이 빌드에서 보이스 터치 토글을 보낼 리모콘 스위치 패키지(설치된 것 중 우선순위가 가장 높은 것). */
+    private fun resolveVoiceToggleTargetPackage(): String? {
+        val isTestBuild = BuildConfig.DEBUG || BuildConfig.APPLICATION_ID == "app.baro.test"
+        return voiceToggleTargetPackages(isTestBuild).firstOrNull { pkg ->
+            runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
+        }
+    }
+
+    /**
+     * `ACTION_VOICE_TOGGLE` 버튼 탭: 리모콘 스위치 앱에 보이스 터치 마스터 스위치 토글을
+     * 명시적 브로드캐스트(`Intent(ACTION_TOGGLE_VOICE).setPackage(대상 패키지)`)로 요청한다.
+     * 리모콘 스위치 앱이 설치돼 있지 않으면 안내 토스트만 띄운다.
+     */
+    private fun handleVoiceToggleTap() {
+        val lang = AppPrefs.getLanguage(this)
+        val target = resolveVoiceToggleTargetPackage()
+        if (target == null) {
+            showToast(Strings.get(this, "voice_toggle_not_installed_toast", lang))
+            return
+        }
+        val intent = Intent(ACTION_TOGGLE_VOICE).apply { setPackage(target) }
+        val sent = runCatching { sendBroadcast(intent) }.isSuccess
+        showToast(
+            Strings.get(
+                this,
+                if (sent) "voice_toggle_requested_toast" else "voice_toggle_not_installed_toast",
+                lang,
+            )
+        )
     }
 
     private fun resetSystemPanelDismissTimer() {
@@ -2291,6 +2343,7 @@ class FloatingOverlayService : Service() {
                     "ACTION_RINGER" -> setImageResource(R.drawable.ic_qs_ringer)
                     "ACTION_DARK_MODE" -> setImageResource(R.drawable.ic_qs_dark)
                     "ACTION_SYSTEM_PANEL" -> setImageResource(R.drawable.ic_qs_panel)
+                    "ACTION_VOICE_TOGGLE" -> setImageResource(R.drawable.ic_qs_voice)
                     else -> {
                         if (!pkg.isNullOrEmpty()) {
                             try {
@@ -2662,6 +2715,9 @@ class FloatingOverlayService : Service() {
                                             }
                                         }
                                         showToast(Strings.get(this, "dark_mode_settings_toast", lang))
+                                    }
+                                    "ACTION_VOICE_TOGGLE" -> {
+                                        handleVoiceToggleTap()
                                     }
                                     else -> {
                                         if (pkg.isNullOrEmpty()) {

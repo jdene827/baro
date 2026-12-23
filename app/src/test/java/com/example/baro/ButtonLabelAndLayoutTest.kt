@@ -8,7 +8,7 @@ import org.junit.Test
 
 class ButtonLabelAndLayoutTest {
     @Test
-    fun appButtonsAndEightActionButtonsSupportCustomLabel() {
+    fun appButtonsAndSupportedActionButtonsSupportCustomLabel() {
         assertTrue(AppPrefs.supportsButtonLabel("com.kakao.talk"))
         listOf(
             "ACTION_FLASHLIGHT",
@@ -19,7 +19,21 @@ class ButtonLabelAndLayoutTest {
             "ACTION_RINGER",
             "ACTION_DATA",
             "ACTION_DARK_MODE",
+            "ACTION_VOICE_TOGGLE",
         ).forEach { assertTrue(it, AppPrefs.supportsButtonLabel(it)) }
+    }
+
+    @Test
+    fun voiceToggleTargetPrefersTestPackageInTestBuildAndReleasePackageOtherwise() {
+        assertEquals(
+            listOf("com.jdene.riderremote.test", "com.jdene.riderremote"),
+            FloatingOverlayService.voiceToggleTargetPackages(isTestBuild = true),
+        )
+        assertEquals(
+            listOf("com.jdene.riderremote", "com.jdene.riderremote.test"),
+            FloatingOverlayService.voiceToggleTargetPackages(isTestBuild = false),
+        )
+        assertEquals("com.jdene.riderremote.ACTION_TOGGLE_VOICE", FloatingOverlayService.ACTION_TOGGLE_VOICE)
     }
 
     @Test
