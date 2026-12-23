@@ -1,11 +1,36 @@
 package com.example.baro
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ButtonLabelAndLayoutTest {
+    @Test
+    fun appButtonsAndEightActionButtonsSupportCustomLabel() {
+        assertTrue(AppPrefs.supportsButtonLabel("com.kakao.talk"))
+        listOf(
+            "ACTION_FLASHLIGHT",
+            "ACTION_SYSTEM_PANEL",
+            "ACTION_WIFI",
+            "ACTION_BLUETOOTH",
+            "ACTION_GPS",
+            "ACTION_RINGER",
+            "ACTION_DATA",
+            "ACTION_DARK_MODE",
+        ).forEach { assertTrue(it, AppPrefs.supportsButtonLabel(it)) }
+    }
+
+    @Test
+    fun counterStopwatchAndVolumeStayWithoutLabels() {
+        listOf("ACTION_COUNTER", "ACTION_STOPWATCH", "ACTION_VOLUME").forEach {
+            assertFalse(it, AppPrefs.supportsButtonLabel(it))
+        }
+        assertFalse(AppPrefs.supportsButtonLabel(null))
+        assertFalse(AppPrefs.supportsButtonLabel(""))
+    }
+
     @Test
     fun blankLabelsBecomeNull() {
         assertNull(AppPrefs.sanitizeButtonLabel(null))

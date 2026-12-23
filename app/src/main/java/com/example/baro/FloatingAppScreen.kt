@@ -2166,8 +2166,10 @@ fun ButtonRowItem(
         var groupState by remember(index, refreshTrigger) { mutableStateOf(AppPrefs.getButtonGroup(context, index)) }
 
         val isAppButton = !pkg.isNullOrEmpty() && !pkg.startsWith("ACTION_")
+        // 일반 앱 버튼과 지원 대상 기능(ACTION_*) 버튼 모두 직접 지정 라벨을 입력할 수 있다.
+        val supportsLabel = AppPrefs.supportsButtonLabel(pkg)
         var labelText by remember(index, pkg, refreshTrigger) {
-            mutableStateOf(if (isAppButton) AppPrefs.getButtonLabel(context, index).orEmpty() else "")
+            mutableStateOf(if (supportsLabel) AppPrefs.getButtonLabel(context, index).orEmpty() else "")
         }
         var labelDirty by remember(index, pkg) { mutableStateOf(false) }
         var wasLabelFocused by remember(index, pkg) { mutableStateOf(false) }
@@ -2277,7 +2279,7 @@ fun ButtonRowItem(
                 )
             }
 
-            if (isAppButton) {
+            if (supportsLabel) {
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = labelText,

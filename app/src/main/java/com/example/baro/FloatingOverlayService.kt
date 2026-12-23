@@ -296,16 +296,37 @@ class FloatingOverlayService : Service() {
         return FloatingLabelLayout.metrics(buttonSize, desiredTextPx)
     }
 
+    /** 기능(ACTION_*) 버튼 라벨이 비어 있을 때 보여 줄 짧은 기본 이름의 문자열 키. */
+    private fun actionDefaultLabelKey(pkg: String): String? = when (pkg) {
+        "ACTION_FLASHLIGHT" -> "floating_label_flashlight"
+        "ACTION_SYSTEM_PANEL" -> "floating_label_system_panel"
+        "ACTION_WIFI" -> "floating_label_wifi"
+        "ACTION_BLUETOOTH" -> "floating_label_bluetooth"
+        "ACTION_DATA" -> "floating_label_data"
+        "ACTION_GPS" -> "floating_label_gps"
+        "ACTION_RINGER" -> "floating_label_ringer"
+        "ACTION_DARK_MODE" -> "floating_label_dark_mode"
+        else -> null
+    }
+
+    private fun actionDefaultLabel(pkg: String, lang: String): String? =
+        actionDefaultLabelKey(pkg)?.let { Strings.get(this, it, lang) }
+
     /**
      * 플로팅 버튼 라벨 우선순위:
      *  1) 사용자가 직접 지정한 라벨
-     *  2) 앱 이름(applicationLabel)
-     *  3) 둘 다 없으면 null → 라벨 숨김(기존 상태 유지)
+     *  2) 기능(ACTION_*) 버튼이면 기능 기본 이름(지원 대상만)
+     *  3) 앱 버튼이면 앱 이름(applicationLabel)
+     *  4) 없으면 null → 라벨 숨김(기존 상태 유지)
      */
     private fun resolveFloatingLabel(index: Int, pkg: String?): String? {
+        if (pkg.isNullOrEmpty()) return null
+        if (pkg.startsWith("ACTION_") && !AppPrefs.supportsButtonLabel(pkg)) return null
         val custom = AppPrefs.getButtonLabel(this, index)?.trim()
         if (!custom.isNullOrEmpty()) return custom
-        if (pkg.isNullOrEmpty() || pkg.startsWith("ACTION_")) return null
+        if (pkg.startsWith("ACTION_")) {
+            return actionDefaultLabel(pkg, AppPrefs.getLanguage(this))
+        }
         return runCatching {
             val appInfo = packageManager.getApplicationInfo(pkg, 0)
             packageManager.getApplicationLabel(appInfo).toString().trim()
@@ -2195,7 +2216,9 @@ class FloatingOverlayService : Service() {
             val langForLabel = AppPrefs.getLanguage(this)
             val buttonLabel = when {
                 pkg.isNullOrEmpty() -> Strings.get(this, "no_app", langForLabel)
-                pkg.startsWith("ACTION_") -> actionLabel(pkg, langForLabel)
+                // 기능 버튼은 지원 대상이면 화면 라벨과 같은 우선순위(직접 지정 > 기능 기본 이름)를 쓰고,
+                // 지원하지 않는 기능(카운터·스탑워치·볼륨 등)은 기존처럼 기능 전체 이름을 읽어 준다.
+                pkg.startsWith("ACTION_") -> resolveFloatingLabel(i, pkg) ?: actionLabel(pkg, langForLabel)
                 // 접근성 읽기(contentDescription)도 화면에 보이는 라벨과 같은 우선순위(직접 지정 > 앱 이름)를 쓴다.
                 else -> resolveFloatingLabel(i, pkg) ?: runCatching {
                     val appInfo = packageManager.getApplicationInfo(pkg, 0)
@@ -2331,9 +2354,10 @@ class FloatingOverlayService : Service() {
                 }
             }
 
-            // 앱 아이콘 아래 컴팩트 라벨: 직접 지정 라벨 > 앱 이름 > 없으면 숨김.
-            // 카운터·스탑워치·볼륨의 기존 textView 동작은 그대로 둔다(ACTION_*에는 라벨을 붙이지 않는다).
-            val floatingLabel = if (pkg.isNullOrEmpty() || pkg.startsWith("ACTION_")) null else resolveFloatingLabel(i, pkg)
+            // 아이콘 아래 컴팩트 라벨: 직접 지정 라벨 > 기능 기본 이름(ACTION_*) 또는 앱 이름 > 없으면 숨김.
+            // 카운터·스탑워치·볼륨(ACTION_COUNTER/STOPWATCH/VOLUME)은 resolveFloatingLabel이 null을 돌려
+            // 라벨을 붙이지 않고 기존 숫자·시간·볼륨 textView 동작을 그대로 둔다.
+            val floatingLabel = resolveFloatingLabel(i, pkg)
             if (!floatingLabel.isNullOrEmpty()) {
                 val labelMetrics = getFloatingLabelMetrics(buttonSize)
                 val labelView = TextView(this).apply {

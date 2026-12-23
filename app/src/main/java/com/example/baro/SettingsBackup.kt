@@ -234,7 +234,8 @@ object SettingsBackup {
                 } else {
                     null
                 }
-                val label = if (!rawPkg.isNullOrBlank() && !rawPkg.startsWith("ACTION_")) parsedLabel else null
+                // 일반 앱 버튼과 라벨을 지원하는 기능(ACTION_*) 버튼의 커스텀 라벨을 함께 복원한다.
+                val label = if (AppPrefs.supportsButtonLabel(rawPkg)) parsedLabel else null
 
                 validatedButtons.add(
                     ValidatedButton(bIndex, rawPkg, x, y, group, enabled, counter, label, labelSpecified)

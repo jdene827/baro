@@ -39,6 +39,31 @@ object AppPrefs {
     const val MIN_TRANSPARENCY_ALPHA = 0.10f
     /** 플로팅 라벨(직접 지정) 최대 글자 수. 좁은 플로팅 버튼에서 말줄임 없이 읽히는 길이에 맞춘다. */
     const val MAX_BUTTON_LABEL_LENGTH = 12
+
+    /**
+     * 플로팅 라벨(직접 지정)을 지원하는 기능(ACTION_*) 버튼.
+     * 카운터·스탑워치·볼륨(ACTION_COUNTER/STOPWATCH/VOLUME)은 가운데 숫자·시간·퍼센트 표시가
+     * 하단 라벨 자리와 겹칠 수 있어 제외한다(기존 동작 유지).
+     */
+    val LABEL_SUPPORTED_ACTIONS: Set<String> = setOf(
+        "ACTION_FLASHLIGHT",
+        "ACTION_SYSTEM_PANEL",
+        "ACTION_WIFI",
+        "ACTION_BLUETOOTH",
+        "ACTION_GPS",
+        "ACTION_RINGER",
+        "ACTION_DATA",
+        "ACTION_DARK_MODE",
+    )
+
+    /**
+     * 이 슬롯이 플로팅 라벨(직접 지정)을 지원하는지 돌려준다.
+     * 일반 앱 버튼과 [LABEL_SUPPORTED_ACTIONS] 기능 버튼이 대상이며, 미지정(null)·그 밖의 ACTION_* 은 제외한다.
+     */
+    fun supportsButtonLabel(packageName: String?): Boolean {
+        if (packageName.isNullOrEmpty()) return false
+        return !packageName.startsWith("ACTION_") || packageName in LABEL_SUPPORTED_ACTIONS
+    }
     val DEFAULT_PANEL_ITEMS: List<String> = listOf(
         "wifi", "bluetooth", "data", "gps", "ringer", "dark", "volume", "brightness"
     )
