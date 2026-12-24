@@ -720,13 +720,13 @@ class FloatingOverlayService : Service() {
 
     private fun createMainFloatingButton(buttonSize: Int) {
         val (savedX, savedY) = AppPrefs.getMainButtonPosition(this, 40, 100)
-        // C안 메인 플로팅 버튼: 바이올렛 그라데이션(#6D5CFF -> #4C3FD9) 원형 + 민트(#3AEEB0) 테두리
+        // C안 메인 플로팅 버튼: 바이올렛 그라데이션(#6D5CFF -> #4C3FD9) 둥근 사각 + 민트(#3AEEB0) 테두리
         val backgroundDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             gradientType = GradientDrawable.LINEAR_GRADIENT
             orientation = GradientDrawable.Orientation.TL_BR
             colors = intArrayOf(C_VIOLET, C_VIOLET_DEEP)
-            cornerRadius = buttonSize / 2f
+            cornerRadius = (buttonSize * 0.20f).coerceAtLeast(18f)
             setStroke(4, C_MINT)
         }
 
@@ -746,6 +746,7 @@ class FloatingOverlayService : Service() {
                 y = savedY
             }
             background = backgroundDrawable
+            clipToOutline = true
             setPadding(0, 0, 0, 0)
             tag = "MAIN_BUTTON"
             contentDescription = Strings.get(this@FloatingOverlayService, "app_menu_title", AppPrefs.getLanguage(this@FloatingOverlayService))
@@ -2314,12 +2315,12 @@ class FloatingOverlayService : Service() {
             val groupIdx = AppPrefs.getButtonGroup(this, i)
             val strokeColor = getBorderColorForGroup(groupIdx)
 
-            // C안 보조 플로팅 버튼: 딥 네이비 서피스(#141B38, 90%) 둥근 사각형 + 그룹 색 테두리
+            // C안 보조 플로팅 버튼: 딥 네이비 서피스(#141B38, 72%) 둥근 사각형 + 그룹 색 테두리
             val backgroundDrawable = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = buttonSize * 0.30f
+                cornerRadius = (buttonSize * 0.20f).coerceAtLeast(16f)
                 setStroke(4, strokeColor)
-                setColor(0xE6141B38.toInt())
+                setColor(0xB8141B38.toInt())
             }
 
             val langForLabel = AppPrefs.getLanguage(this)
@@ -2351,6 +2352,7 @@ class FloatingOverlayService : Service() {
                     y = savedY
                 }
                 background = backgroundDrawable
+                clipToOutline = true
                 setPadding(0, 0, 0, 0)
                 tag = i
                 contentDescription = buttonLabel
@@ -2363,7 +2365,7 @@ class FloatingOverlayService : Service() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 ).apply {
-                    val imageMargin = (buttonSize * 0.04f).toInt()
+                    val imageMargin = (buttonSize * 0.08f).toInt()
                     setMargins(imageMargin, imageMargin, imageMargin, imageMargin)
                 }
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -2477,7 +2479,7 @@ class FloatingOverlayService : Service() {
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
                     ).apply {
-                        val side = (buttonSize * 0.06f).toInt().coerceAtLeast(2)
+                        val side = (buttonSize * 0.08f).toInt().coerceAtLeast(3)
                         val bottom = FloatingLabelLayout.bottomMargin(buttonSize)
                         setMargins(side, 0, side, bottom)
                     }
@@ -2493,8 +2495,8 @@ class FloatingOverlayService : Service() {
                     setShadowLayer(4f, 0f, 1f, Color.BLACK)
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
-                        cornerRadius = (buttonSize * 0.06f).coerceAtLeast(4f)
-                        setColor(0xE61B2447.toInt())
+                        cornerRadius = (buttonSize * 0.08f).coerceAtLeast(6f)
+                        setColor(0xB30B1026.toInt())
                     }
                     val padH = (buttonSize * 0.025f).toInt().coerceAtLeast(2)
                     val padV = FloatingLabelLayout.padV(buttonSize)
@@ -2505,7 +2507,7 @@ class FloatingOverlayService : Service() {
                 // 라벨이 아래 자리를 차지하도록 아이콘 영역을 아이콘 위쪽으로 올린다.
                 // 기본 19%지만 실제 라벨 높이·큰 글꼴에서 겹치지 않는 최소값은 labelMetrics.spacePx가 보장한다.
                 val imageParams = imageView.layoutParams as FrameLayout.LayoutParams
-                val imageMargin = (buttonSize * 0.04f).toInt()
+                val imageMargin = (buttonSize * 0.08f).toInt()
                 imageParams.setMargins(imageMargin, imageMargin, imageMargin, labelMetrics.spacePx)
                 imageView.layoutParams = imageParams
             }
@@ -2861,7 +2863,7 @@ class FloatingOverlayService : Service() {
                 when (val child = container.getChildAt(childIndex)) {
                     is ImageView -> {
                         val imageParams = child.layoutParams as? FrameLayout.LayoutParams ?: continue
-                        val imageMargin = (newSize * 0.04f).toInt()
+                        val imageMargin = (newSize * 0.08f).toInt()
                         val bottomMargin = if (hasFloatingLabel) {
                             getFloatingLabelMetrics(newSize).spacePx
                         } else {
@@ -2875,7 +2877,7 @@ class FloatingOverlayService : Service() {
                             val labelMetrics = getFloatingLabelMetrics(newSize)
                             child.setTextSize(TypedValue.COMPLEX_UNIT_PX, labelMetrics.textPx)
                             (child.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                                val side = (newSize * 0.06f).toInt().coerceAtLeast(2)
+                                val side = (newSize * 0.08f).toInt().coerceAtLeast(3)
                                 lp.setMargins(side, 0, side, FloatingLabelLayout.bottomMargin(newSize))
                                 child.layoutParams = lp
                             }
