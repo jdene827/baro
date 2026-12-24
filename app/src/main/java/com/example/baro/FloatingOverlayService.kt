@@ -1,5 +1,6 @@
 package com.example.baro
 
+import android.app.BroadcastOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -917,6 +918,8 @@ class FloatingOverlayService : Service() {
     /**
      * `ACTION_VOICE_TOGGLE` 버튼 탭: 리모콘 스위치 앱에 보이스 터치 마스터 스위치 토글을
      * 명시적 브로드캐스트(`Intent(ACTION_TOGGLE_VOICE).setPackage(대상 패키지)`)로 요청한다.
+     * Android 14+ 에서는 `BroadcastOptions.setShareIdentityEnabled(true)`를 붙여 보내 리모콘 스위치가
+     * `getSentFromPackage()`로 `바로`를 신뢰된 발신자로 확인할 수 있게 한다(API 33 이하는 기존 호출 유지).
      * 리모콘 스위치 앱이 설치돼 있지 않으면 안내 토스트만 띄운다.
      */
     private fun handleVoiceToggleTap() {
@@ -927,7 +930,18 @@ class FloatingOverlayService : Service() {
             return
         }
         val intent = Intent(ACTION_TOGGLE_VOICE).apply { setPackage(target) }
-        val sent = runCatching { sendBroadcast(intent) }.isSuccess
+        val sent = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                // Android 14+: 발신자 신원을 공유해야 수신 앱(리모콘 스위치)이 발신자를 신뢰된 호출자로 확인할 수 있다.
+                val options = BroadcastOptions.makeBasic()
+                    .setShareIdentityEnabled(true)
+                    .toBundle()
+                sendBroadcast(intent, null, options)
+            } else {
+                // Android 13 이하: 발신자 신원 공유 옵션 오버로드가 없어 기존 호출을 유지한다.
+                sendBroadcast(intent)
+            }
+        }.isSuccess
         showToast(
             Strings.get(
                 this,
