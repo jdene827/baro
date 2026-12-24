@@ -18,7 +18,8 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <!-- 보이스 터치 ON/OFF 버튼(ACTION_VOICE_TOGGLE)이 리모콘 스위치 앱 설치 여부를 확인하고
-             보이스 터치 토글 브로드캐스트(com.jdene.riderremote.ACTION_TOGGLE_VOICE)를 보낼 대상. -->
+             보이스 터치 토글 브로드캐스트(com.jdene.riderremote.ACTION_TOGGLE_VOICE)를 보낼 대상.
+             하단 '함께 쓰기 좋은 앱 · 퀵터치' 카드의 설치 확인·'퀵터치 열기'에도 쓴다. -->
         <package android:name="com.jdene.riderremote" />
         <package android:name="com.jdene.riderremote.test" />
     </queries>

@@ -183,6 +183,57 @@ const val PRIVACY_POLICY_URL = "https://jdene827g.github.io/baro/privacy.html"
 // 실제 applicationId(BuildConfig.APPLICATION_ID = app.baro)와 항상 같은 스토어 주소를 쓴다.
 val PLAY_STORE_WEB_URL = "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}"
 
+// 하단 '함께 쓰기 좋은 앱 · 퀵터치' 카드에서 연결하는 퀵터치(리모콘 스위치) 앱.
+// 보이스 터치 토글 대상(FloatingOverlayService.VOICE_TOGGLE_PACKAGE)과 같은 패키지다.
+const val QUICK_TOUCH_PACKAGE = "com.jdene.riderremote"
+const val QUICK_TOUCH_TEST_PACKAGE = "com.jdene.riderremote.test"
+const val QUICK_TOUCH_MARKET_URL = "market://details?id=$QUICK_TOUCH_PACKAGE"
+const val QUICK_TOUCH_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=$QUICK_TOUCH_PACKAGE"
+
+/** 이 빌드에서 '퀵터치'로 볼 패키지 우선순위. 테스트 빌드는 나란히 설치한 `.test` 우선(보이스 터치 토글 대상과 같은 규칙). */
+fun quickTouchPackageCandidates(isTestBuild: Boolean): List<String> =
+    if (isTestBuild) {
+        listOf(QUICK_TOUCH_TEST_PACKAGE, QUICK_TOUCH_PACKAGE)
+    } else {
+        listOf(QUICK_TOUCH_PACKAGE, QUICK_TOUCH_TEST_PACKAGE)
+    }
+
+private fun isQuickTouchTestBuild(): Boolean =
+    BuildConfig.DEBUG || BuildConfig.APPLICATION_ID == "app.baro.test"
+
+/** 설치돼 있고 열 화면이 있는 '퀵터치' 패키지(우선순위가 가장 높은 것). 없으면 null. Android 11+ 는 매니페스트 <queries> 선언으로 조회한다. */
+fun findInstalledQuickTouchPackage(context: Context, isTestBuild: Boolean): String? {
+    val pm = context.packageManager
+    return quickTouchPackageCandidates(isTestBuild).firstOrNull { pkg ->
+        runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull() != null
+    }
+}
+
+fun isQuickTouchInstalled(context: Context): Boolean =
+    findInstalledQuickTouchPackage(context, isQuickTouchTestBuild()) != null
+
+/** 퀵터치 앱을 엽니다. 설치돼 있지 않거나 열지 못하면 Play 스토어 설치 화면으로 넘어갑니다. */
+private fun openQuickTouchApp(context: Context) {
+    val pkg = findInstalledQuickTouchPackage(context, isQuickTouchTestBuild())
+    val launchIntent = pkg?.let { runCatching { context.packageManager.getLaunchIntentForPackage(it) }.getOrNull() }
+    val opened = launchIntent != null && runCatching { context.startActivity(launchIntent) }.isSuccess
+    if (!opened) openQuickTouchPlayStore(context)
+}
+
+/** Play 스토어 앱(market://)을 먼저 열고, 없으면 웹 주소로 Play 스토어 설치 화면을 엽니다. */
+private fun openQuickTouchPlayStore(context: Context) {
+    val market = Intent(Intent.ACTION_VIEW, Uri.parse(QUICK_TOUCH_MARKET_URL))
+    if (runCatching { context.startActivity(market) }.isSuccess) return
+    val web = Intent(Intent.ACTION_VIEW, Uri.parse(QUICK_TOUCH_PLAY_STORE_URL))
+    runCatching { context.startActivity(web) }.onFailure {
+        Toast.makeText(
+            context,
+            Strings.get(context, "companion_quick_touch_open_failed", AppPrefs.getLanguage(context)),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
 private val ACTIVE_BANNER_AD_UNIT_ID =
     if (BuildConfig.USE_TEST_ADS) TEST_BANNER_AD_UNIT_ID else BANNER_AD_UNIT_ID
 
@@ -390,6 +441,8 @@ fun FloatingAppScreen() {
     var currentLang by remember { mutableStateOf(AppPrefs.getLanguage(context)) }
     var languageMode by remember { mutableStateOf(AppPrefs.getLanguageMode(context)) }
     var resumeTick by remember { mutableIntStateOf(0) }
+    // 퀵터치 앱 설치 여부 — Play 스토어에서 설치하고 돌아오면 버튼이 '퀵터치 열기'로 바뀌도록 ON_RESUME 마다 다시 확인한다.
+    var quickTouchInstalled by remember { mutableStateOf(isQuickTouchInstalled(context)) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -413,6 +466,7 @@ fun FloatingAppScreen() {
                 isGroupingOn = AppPrefs.isGroupingEnabled(context)
                 languageMode = AppPrefs.getLanguageMode(context)
                 currentLang = AppPrefs.getLanguage(context)
+                quickTouchInstalled = isQuickTouchInstalled(context)
                 resumeTick++
             }
         }
@@ -1635,6 +1689,16 @@ fun FloatingAppScreen() {
                     }
                 }
             }
+
+            // 하단: 함께 쓰기 좋은 앱 · 퀵터치 — 설치 시 '퀵터치 열기' / 미설치 시 'Play 스토어에서 보기'
+            item {
+                QuickTouchCompanionCard(
+                    quickTouchInstalled = quickTouchInstalled,
+                    currentLang = currentLang,
+                    onOpenQuickTouch = { openQuickTouchApp(context) },
+                    onOpenPlayStore = { openQuickTouchPlayStore(context) }
+                )
+            }
         }
 
         if (isWatchingAd) {
@@ -2175,6 +2239,82 @@ fun FloatingAppScreen() {
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 하단 '함께 쓰기 좋은 앱 · 퀵터치' 카드 (C안 테마).
+ *
+ * 퀵터치(리모콘 스위치)의 블루투스 리모콘·보이스 터치 매크로를 소개하고,
+ * 설치돼 있으면 '퀵터치 열기', 설치돼 있지 않으면 'Play 스토어에서 보기' 버튼을 보여 줍니다.
+ */
+@Composable
+fun QuickTouchCompanionCard(
+    quickTouchInstalled: Boolean,
+    currentLang: String,
+    onOpenQuickTouch: () -> Unit,
+    onOpenPlayStore: () -> Unit
+) {
+    val context = LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(BentoCornerCard),
+        color = IOSCardBackground,
+        border = BorderStroke(1.dp, IOSCardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(listOf(VioletPrimary, VioletDeep)))
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_qs_voice),
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = Strings.get(context, "companion_quick_touch_title", currentLang),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Text(
+                text = Strings.get(context, "companion_quick_touch_desc", currentLang),
+                style = MaterialTheme.typography.bodySmall,
+                color = IOSSubText
+            )
+            Surface(
+                onClick = if (quickTouchInstalled) onOpenQuickTouch else onOpenPlayStore,
+                shape = RoundedCornerShape(14.dp),
+                color = if (quickTouchInstalled) MintAccent else IOSBlue,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = Strings.get(
+                            context,
+                            if (quickTouchInstalled) "companion_quick_touch_open" else "companion_quick_touch_store",
+                            currentLang
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (quickTouchInstalled) NavyBackground else TextPrimary
+                    )
                 }
             }
         }
