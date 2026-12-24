@@ -5,26 +5,10 @@ import org.junit.Test
 
 class QuickTouchCompanionTest {
     @Test
-    fun quickTouchCandidatesPreferTestPackageInTestBuildAndReleasePackageOtherwise() {
-        assertEquals(
-            listOf("com.jdene.riderremote.test", "com.jdene.riderremote"),
-            quickTouchPackageCandidates(isTestBuild = true),
-        )
+    fun quickTouchCandidatesPreferTheReleasePackageAndFallBackToTheSideBySideTestPackage() {
         assertEquals(
             listOf("com.jdene.riderremote", "com.jdene.riderremote.test"),
-            quickTouchPackageCandidates(isTestBuild = false),
-        )
-    }
-
-    @Test
-    fun quickTouchCandidatesFollowTheSameRuleAsVoiceToggleTarget() {
-        assertEquals(
-            FloatingOverlayService.voiceToggleTargetPackages(isTestBuild = true),
-            quickTouchPackageCandidates(isTestBuild = true),
-        )
-        assertEquals(
-            FloatingOverlayService.voiceToggleTargetPackages(isTestBuild = false),
-            quickTouchPackageCandidates(isTestBuild = false),
+            quickTouchPackageCandidates(),
         )
     }
 

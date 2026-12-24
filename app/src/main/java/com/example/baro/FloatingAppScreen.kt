@@ -190,31 +190,25 @@ const val QUICK_TOUCH_TEST_PACKAGE = "com.jdene.riderremote.test"
 const val QUICK_TOUCH_MARKET_URL = "market://details?id=$QUICK_TOUCH_PACKAGE"
 const val QUICK_TOUCH_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=$QUICK_TOUCH_PACKAGE"
 
-/** 이 빌드에서 '퀵터치'로 볼 패키지 우선순위. 테스트 빌드는 나란히 설치한 `.test` 우선(보이스 터치 토글 대상과 같은 규칙). */
-fun quickTouchPackageCandidates(isTestBuild: Boolean): List<String> =
-    if (isTestBuild) {
-        listOf(QUICK_TOUCH_TEST_PACKAGE, QUICK_TOUCH_PACKAGE)
-    } else {
-        listOf(QUICK_TOUCH_PACKAGE, QUICK_TOUCH_TEST_PACKAGE)
-    }
-
-private fun isQuickTouchTestBuild(): Boolean =
-    BuildConfig.DEBUG || BuildConfig.APPLICATION_ID == "app.baro.test"
+/**
+ * 하단 '함께 쓰기 좋은 앱 · 퀵터치' 카드가 찾아볼 패키지 순서.
+ * 정식 퀵터치(com.jdene.riderremote)를 먼저 보고, 없을 때만 나란히 설치한 테스트 앱(.test)을 본다.
+ */
+fun quickTouchPackageCandidates(): List<String> = listOf(QUICK_TOUCH_PACKAGE, QUICK_TOUCH_TEST_PACKAGE)
 
 /** 설치돼 있고 열 화면이 있는 '퀵터치' 패키지(우선순위가 가장 높은 것). 없으면 null. Android 11+ 는 매니페스트 <queries> 선언으로 조회한다. */
-fun findInstalledQuickTouchPackage(context: Context, isTestBuild: Boolean): String? {
+fun findInstalledQuickTouchPackage(context: Context): String? {
     val pm = context.packageManager
-    return quickTouchPackageCandidates(isTestBuild).firstOrNull { pkg ->
+    return quickTouchPackageCandidates().firstOrNull { pkg ->
         runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull() != null
     }
 }
 
-fun isQuickTouchInstalled(context: Context): Boolean =
-    findInstalledQuickTouchPackage(context, isQuickTouchTestBuild()) != null
+fun isQuickTouchInstalled(context: Context): Boolean = findInstalledQuickTouchPackage(context) != null
 
 /** 퀵터치 앱을 엽니다. 설치돼 있지 않거나 열지 못하면 Play 스토어 설치 화면으로 넘어갑니다. */
 private fun openQuickTouchApp(context: Context) {
-    val pkg = findInstalledQuickTouchPackage(context, isQuickTouchTestBuild())
+    val pkg = findInstalledQuickTouchPackage(context)
     val launchIntent = pkg?.let { runCatching { context.packageManager.getLaunchIntentForPackage(it) }.getOrNull() }
     val opened = launchIntent != null && runCatching { context.startActivity(launchIntent) }.isSuccess
     if (!opened) openQuickTouchPlayStore(context)
