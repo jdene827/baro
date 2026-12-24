@@ -1,4 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Baro" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- C안: 딥 네이비(#0B1026) 바탕에 바이올렛(#6D5CFF) 포인트, 민트(#3AEEB0) 활성 포인트 -->
+    <style name="Theme.Baro" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/baro_navy_background</item>
+        <item name="android:colorBackground">@color/baro_navy_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/baro_navy_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/baro_violet_primary</item>
+        <item name="android:colorControlActivated">@color/baro_violet_primary</item>
+        <item name="android:textColorPrimary">@color/baro_text_soft_white</item>
+        <item name="android:textColorSecondary">@color/baro_text_muted</item>
+    </style>
+
+    <!-- 시스템 패널 편집 등 서비스 위 시스템 다이얼로그용 C안 다크 테마 -->
+    <style name="Theme.Baro.Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_baro_c_dialog</item>
+        <item name="android:colorBackground">@color/baro_navy_surface</item>
+        <item name="android:colorAccent">@color/baro_mint_accent</item>
+        <item name="android:colorControlActivated">@color/baro_mint_accent</item>
+        <item name="android:textColorPrimary">@color/baro_text_soft_white</item>
+        <item name="android:textColorSecondary">@color/baro_text_muted</item>
+        <item name="android:textColorAlertDialogListItem">@color/baro_text_soft_white</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

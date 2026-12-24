@@ -103,7 +103,7 @@ fun BentoButton(
     onClick: Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = AccentBlue,
-    textColor: Color = Color.White
+    textColor: Color = TextPrimary
 ) {
     Surface(
         onClick = { onClick },
@@ -146,13 +146,14 @@ fun BentoChip(
     }
 }
 
+// C안: 딥 네이비 배경(#0B1026) · 카드 #141B38 · 바이올렛 #6D5CFF · 민트 #3AEEB0 · 소프트 화이트 #F2F4FF
 private val IOSBackground = SurfaceBase
 private val IOSCardBackground = SurfaceCard
 private val IOSCardBorder = BorderStrokeColor
 private val IOSBlue = AccentBlue
-private val IOSGreen = Color(0xFF10B981)
-private val IOSRed = Color(0xFFFF453A)
-private val IOSOrange = Color(0xFFFF9F0A)
+private val IOSGreen = MintAccent
+private val IOSRed = DangerRed
+private val IOSOrange = WarningAmber
 private val IOSIndigo = AccentSky
 private val IOSSubText = TextSecondary
 
@@ -597,7 +598,7 @@ fun FloatingAppScreen() {
             },
             containerColor = IOSCardBackground,
             shape = RoundedCornerShape(24.dp),
-            title = { Text(Strings.get(context, "update_title", currentLang), color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text(Strings.get(context, "update_title", currentLang), color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = { Text(Strings.get(context, "update_msg", currentLang), color = IOSSubText) },
             confirmButton = {
                 TextButton(onClick = {
@@ -607,7 +608,7 @@ fun FloatingAppScreen() {
                     }
                     pendingUpdateInfo = null
                 }) {
-                    Text(Strings.get(context, "update_btn", currentLang), color = IOSBlue, fontWeight = FontWeight.Bold)
+                    Text(Strings.get(context, "update_btn", currentLang), color = MintAccent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -631,7 +632,7 @@ fun FloatingAppScreen() {
             title = {
                 Text(
                     Strings.get(context, "backup_import_confirm_title", currentLang),
-                    color = Color.White,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -660,7 +661,7 @@ fun FloatingAppScreen() {
                 }) {
                     Text(
                         Strings.get(context, "backup_import", currentLang),
-                        color = IOSBlue,
+                        color = MintAccent,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -698,7 +699,7 @@ fun FloatingAppScreen() {
                     Text(
                         text = Strings.get(context, "exit_title", currentLang),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -728,7 +729,7 @@ fun FloatingAppScreen() {
                         Surface(
                             onClick = { showExitDialog = false },
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF2C2C2E),
+                            color = NavySurfaceElevated,
                             border = BorderStroke(1.dp, IOSCardBorder),
                             modifier = Modifier
                                 .weight(1f)
@@ -741,7 +742,7 @@ fun FloatingAppScreen() {
                                 Text(
                                     text = Strings.get(context, "cancel", currentLang),
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = Color.White,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -766,7 +767,7 @@ fun FloatingAppScreen() {
                                 Text(
                                     text = Strings.get(context, "exit_btn", currentLang),
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = Color.White,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -813,7 +814,7 @@ fun FloatingAppScreen() {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = IOSBackground,
-                    titleContentColor = Color.White
+                    titleContentColor = TextPrimary
                 ),
                 title = {
                     Row(
@@ -836,17 +837,17 @@ fun FloatingAppScreen() {
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 2.sp
                                     ),
-                                    color = Color.White
+                                    color = TextPrimary
                                 )
                                 Surface(
-                                    color = IOSBlue,
-                                    shape = RoundedCornerShape(4.dp)
+                                    color = MintAccent,
+                                    shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
                                         text = Strings.get(context, "badge_text"),
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
+                                        color = NavyBackground,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -881,12 +882,12 @@ fun FloatingAppScreen() {
                 .background(IOSBackground)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             contentPadding = PaddingValues(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (!hasPermission) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BentoCornerCard),
                         color = IOSRed.copy(alpha = 0.2f),
                         border = BorderStroke(1.dp, IOSRed),
                         modifier = Modifier.fillMaxWidth()
@@ -899,7 +900,7 @@ fun FloatingAppScreen() {
                             Text(
                                 text = Strings.get(context, "permission_title", currentLang),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Surface(
@@ -917,7 +918,7 @@ fun FloatingAppScreen() {
                                     text = Strings.get(context, "permission_btn", currentLang),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -956,14 +957,25 @@ fun FloatingAppScreen() {
                         }
                     },
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isServiceActive) IOSGreen else IOSRed,
+                    color = if (isServiceActive) MintAccent else VioletPrimary,
+                    border = if (isServiceActive) BorderStroke(1.5.dp, MintAccent) else null,
                     modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (isServiceActive) Modifier
+                                else Modifier.background(
+                                    Brush.horizontalGradient(listOf(VioletPrimary, VioletDeep))
+                                )
+                            )
+                    ) {
                         Text(
                             text = if (isServiceActive) Strings.get(context, "running", currentLang) else Strings.get(context, "stopped", currentLang),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = if (isServiceActive) NavyBackground else TextPrimary
                         )
                     }
                 }
@@ -981,13 +993,13 @@ fun FloatingAppScreen() {
                     shape = RoundedCornerShape(20.dp),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Text(
                             text = Strings.get(context, "go_home", currentLang),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = IOSBlue
+                            color = MintAccent
                         )
                     }
                 }
@@ -1112,7 +1124,7 @@ fun FloatingAppScreen() {
                             Text(
                                 text = "${Strings.get(context, "free_add", currentLang)}${buttonCount}/3)",
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
+                                color = TextPrimary
                             )
                         }
                     }
@@ -1154,7 +1166,7 @@ fun FloatingAppScreen() {
                                 Text(
                                     text = Strings.get(context, "ad_add", currentLang),
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
+                                    color = TextPrimary
                                 )
                             }
                         }
@@ -1164,7 +1176,7 @@ fun FloatingAppScreen() {
 
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1176,7 +1188,7 @@ fun FloatingAppScreen() {
                         Text(
                             text = Strings.get(context, "setting_size_title", currentLang),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1197,12 +1209,19 @@ fun FloatingAppScreen() {
                                 },
                                 valueRange = 100f..200f,
                                 steps = 4,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = MintAccent,
+                                    activeTrackColor = VioletPrimary,
+                                    inactiveTrackColor = NavySurfaceElevated,
+                                    activeTickColor = VioletDeep,
+                                    inactiveTickColor = NavyBorder
+                                ),
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "${buttonSizeVal}px",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1212,7 +1231,7 @@ fun FloatingAppScreen() {
 
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1224,7 +1243,7 @@ fun FloatingAppScreen() {
                         Text(
                             text = Strings.get(context, "setting_transparency_title", currentLang),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1244,12 +1263,19 @@ fun FloatingAppScreen() {
                                     }
                                 },
                                 valueRange = 0.1f..1.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = MintAccent,
+                                    activeTrackColor = VioletPrimary,
+                                    inactiveTrackColor = NavySurfaceElevated,
+                                    activeTickColor = VioletDeep,
+                                    inactiveTickColor = NavyBorder
+                                ),
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "${(transparencyAlpha * 100).toInt()}%",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1259,7 +1285,7 @@ fun FloatingAppScreen() {
 
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1273,7 +1299,7 @@ fun FloatingAppScreen() {
                             Text(
                                 text = Strings.get(context, "setting_lock_title", currentLang),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
+                                color = TextPrimary
                             )
                         }
                         Switch(
@@ -1289,10 +1315,12 @@ fun FloatingAppScreen() {
                                 }
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = IOSGreen,
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = IOSCardBorder
+                                checkedThumbColor = TextPrimary,
+                                checkedTrackColor = MintAccent,
+                                checkedBorderColor = MintAccent,
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = NavySurfaceElevated,
+                                uncheckedBorderColor = BorderStrokeColor
                             )
                         )
                     }
@@ -1301,7 +1329,7 @@ fun FloatingAppScreen() {
 
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1313,7 +1341,7 @@ fun FloatingAppScreen() {
                         Text(
                             text = Strings.get(context, "setting_permissions_title", currentLang),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1360,7 +1388,7 @@ fun FloatingAppScreen() {
                                         text = Strings.get(context, "permission_btn", currentLang),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1372,7 +1400,7 @@ fun FloatingAppScreen() {
 
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1384,7 +1412,7 @@ fun FloatingAppScreen() {
                         Text(
                             text = Strings.get(context, "language_label", currentLang),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         val autoLabelKey = if (java.util.Locale.getDefault().language.equals("ko", ignoreCase = true)) {
                             "language_auto_ko"
@@ -1410,16 +1438,17 @@ fun FloatingAppScreen() {
                                         }
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) IOSBlue else IOSCardBorder,
+                                    color = if (selected) MintAccent else NavySurfaceElevated,
+                                    border = BorderStroke(1.dp, if (selected) MintAccent else BorderStrokeColor),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(38.dp)
+                                        .height(42.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                         Text(
                                             text = Strings.get(context, labelKey, currentLang),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = if (selected) NavyBackground else TextPrimary,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                             maxLines = 1
                                         )
@@ -1444,7 +1473,7 @@ fun FloatingAppScreen() {
                             }
                         }
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1456,7 +1485,7 @@ fun FloatingAppScreen() {
                         Text(
                             text = Strings.get(context, "rate_review_title", currentLang),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Text(
                             text = Strings.get(context, "rate_review_desc", currentLang),
@@ -1480,7 +1509,7 @@ fun FloatingAppScreen() {
                             Toast.makeText(context, Strings.get(context, "recommend_share_fail", currentLang), Toast.LENGTH_SHORT).show()
                         }
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1492,7 +1521,7 @@ fun FloatingAppScreen() {
                         Text(
                             text = Strings.get(context, "recommend_title", currentLang),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Text(
                             text = Strings.get(context, "recommend_desc", currentLang),
@@ -1515,7 +1544,7 @@ fun FloatingAppScreen() {
                             ).show()
                         }
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1527,7 +1556,7 @@ fun FloatingAppScreen() {
                         Text(
                             text = Strings.get(context, "privacy_policy_title", currentLang),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Text(
                             text = Strings.get(context, "privacy_policy_desc", currentLang),
@@ -1540,7 +1569,7 @@ fun FloatingAppScreen() {
 
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BentoCornerCard),
                     color = IOSCardBackground,
                     border = BorderStroke(1.dp, IOSCardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1554,7 +1583,7 @@ fun FloatingAppScreen() {
                         Text(
                             text = Strings.get(context, "backup_title", currentLang),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Text(
                             text = Strings.get(context, "backup_desc", currentLang),
@@ -1569,17 +1598,17 @@ fun FloatingAppScreen() {
                                 onClick = {
                                     exportLauncher.launch(SettingsBackup.suggestFileName(currentLang))
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = IOSBlue,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(46.dp)
+                                    .height(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Text(
                                         text = Strings.get(context, "backup_export", currentLang),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
+                                        color = TextPrimary
                                     )
                                 }
                             }
@@ -1587,17 +1616,18 @@ fun FloatingAppScreen() {
                                 onClick = {
                                     importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                color = IOSCardBorder,
+                                shape = RoundedCornerShape(14.dp),
+                                color = NavySurfaceElevated,
+                                border = BorderStroke(1.dp, BorderStrokeColor),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(46.dp)
+                                    .height(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Text(
                                         text = Strings.get(context, "backup_import", currentLang),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
+                                        color = TextPrimary
                                     )
                                 }
                             }
@@ -1612,7 +1642,7 @@ fun FloatingAppScreen() {
                 onDismissRequest = {},
                 containerColor = IOSCardBackground,
                 shape = RoundedCornerShape(24.dp),
-                title = { Text(Strings.get(context, "ad_add_loading", currentLang), color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(Strings.get(context, "ad_add_loading", currentLang), color = TextPrimary, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1683,7 +1713,7 @@ fun FloatingAppScreen() {
                                 text = if (showAppPickerInDialog) Strings.get(context, "installed_apps", currentLang) else Strings.get(context, "select_action", currentLang),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = TextPrimary
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
@@ -1702,7 +1732,7 @@ fun FloatingAppScreen() {
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Text("←", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                        Text("←", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                     }
                                 }
                             }
@@ -1733,7 +1763,7 @@ fun FloatingAppScreen() {
                         ) {
                             Surface(
                                 onClick = { showAppPickerInDialog = true },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 color = Color.Transparent,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1756,7 +1786,7 @@ fun FloatingAppScreen() {
                                     ) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = Color.White.copy(alpha = 0.2f),
+                                            color = TextPrimary.copy(alpha = 0.2f),
                                             modifier = Modifier.size(36.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -1766,7 +1796,7 @@ fun FloatingAppScreen() {
                                         Text(
                                             text = Strings.get(context, "add_app_btn", currentLang),
                                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = Color.White
+                                            color = TextPrimary
                                         )
                                     }
                                 }
@@ -1784,7 +1814,7 @@ fun FloatingAppScreen() {
                                     icon = "💡",
                                     title = Strings.get(context, "flashlight", currentLang),
                                     desc = Strings.get(context, "flashlight_desc", currentLang),
-                                    tint = Color(0xFFFFD60A)
+                                    tint = WarningAmber
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_FLASHLIGHT")
@@ -1796,7 +1826,7 @@ fun FloatingAppScreen() {
                                     icon = "⚙️",
                                     title = Strings.get(context, "system_panel", currentLang),
                                     desc = Strings.get(context, "system_panel_desc", currentLang),
-                                    tint = Color(0xFF0A84FF)
+                                    tint = VioletPrimary
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_SYSTEM_PANEL")
@@ -1808,7 +1838,7 @@ fun FloatingAppScreen() {
                                     icon = "🔢",
                                     title = Strings.get(context, "counter", currentLang),
                                     desc = Strings.get(context, "counter_desc", currentLang),
-                                    tint = Color(0xFF30D158)
+                                    tint = MintAccent
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_COUNTER")
@@ -1820,7 +1850,7 @@ fun FloatingAppScreen() {
                                     icon = "⏱️",
                                     title = Strings.get(context, "stopwatch", currentLang),
                                     desc = Strings.get(context, "stopwatch_desc", currentLang),
-                                    tint = Color(0xFFBF5AF2)
+                                    tint = Color(0xFF58C7FF)
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_STOPWATCH")
@@ -1832,7 +1862,7 @@ fun FloatingAppScreen() {
                                     icon = "🔊",
                                     title = Strings.get(context, "volume_control", currentLang),
                                     desc = Strings.get(context, "volume_desc", currentLang),
-                                    tint = Color(0xFFFACC15)
+                                    tint = WarningAmber
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_VOLUME")
@@ -1904,7 +1934,7 @@ fun FloatingAppScreen() {
                                     icon = "🌙",
                                     title = Strings.get(context, "dark_mode_toggle", currentLang),
                                     desc = Strings.get(context, "dark_mode_desc", currentLang),
-                                    tint = Color(0xFF7C3AED)
+                                    tint = VioletPrimary
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_DARK_MODE")
@@ -1916,7 +1946,7 @@ fun FloatingAppScreen() {
                                     icon = "🎙️",
                                     title = Strings.get(context, "voice_toggle", currentLang),
                                     desc = Strings.get(context, "voice_toggle_desc", currentLang),
-                                    tint = Color(0xFF14B8A6)
+                                    tint = MintAccent
                                 ) {
                                     val idx = selectedButtonIndex!!
                                     AppPrefs.setPackage(context, idx, "ACTION_VOICE_TOGGLE")
@@ -1964,7 +1994,7 @@ fun FloatingAppScreen() {
                                                         text = action.title,
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = Color.White,
+                                                        color = TextPrimary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -1997,14 +2027,14 @@ fun FloatingAppScreen() {
                                 leadingIcon = { Text("🔍", modifier = Modifier.padding(start = 12.dp, end = 4.dp)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = SurfaceCard,
-                                    unfocusedContainerColor = SurfaceCard,
-                                    focusedBorderColor = AccentCyan,
+                                    focusedContainerColor = NavyBackground,
+                                    unfocusedContainerColor = NavyBackground,
+                                    focusedBorderColor = MintAccent,
                                     unfocusedBorderColor = BorderStrokeColor,
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
                                 )
                             )
                             Spacer(modifier = Modifier.height(10.dp))
@@ -2086,7 +2116,7 @@ fun FloatingAppScreen() {
                                                         text = app.appName,
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         fontWeight = FontWeight.Medium,
-                                                        color = Color.White,
+                                                        color = TextPrimary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -2124,13 +2154,13 @@ fun FloatingAppScreen() {
                             },
                             shape = RoundedCornerShape(12.dp),
                             color = Color.Transparent,
-                            border = BorderStroke(1.dp, Color(0xFFFF453A)),
+                            border = BorderStroke(1.dp, DangerRed),
                             modifier = Modifier.height(38.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
                                 Text(
                                     text = Strings.get(context, "unset_config", currentLang),
-                                    color = Color(0xFFFF453A),
+                                    color = DangerRed,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -2171,8 +2201,8 @@ fun ButtonRowItem(
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = if (isDragging) Color(0xFF2C2C2E) else IOSCardBackground,
-        border = BorderStroke(if (isDragging) 2.dp else 1.dp, if (isDragging) IOSBlue else IOSCardBorder),
+        color = if (isDragging) NavySurfaceElevated else IOSCardBackground,
+        border = BorderStroke(if (isDragging) 2.dp else 1.dp, if (isDragging) MintAccent else IOSCardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
         var groupState by remember(index, refreshTrigger) { mutableStateOf(AppPrefs.getButtonGroup(context, index)) }
@@ -2247,11 +2277,11 @@ fun ButtonRowItem(
                         Text(
                             text = "${Strings.get(context, "btn_prefix", currentLang)}${index + 1}",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = IOSCardBorder
+                            shape = RoundedCornerShape(8.dp),
+                            color = NavySurfaceElevated
                         ) {
                             Text(
                                 text = Strings.get(context, "drag_reorder_hint", currentLang),
@@ -2264,7 +2294,7 @@ fun ButtonRowItem(
                     Text(
                         text = resolvedLabel,
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2283,12 +2313,14 @@ fun ButtonRowItem(
                     checked = isEnabled,
                     onCheckedChange = onToggleEnabled,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = IOSGreen,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = IOSCardBorder
+                        checkedThumbColor = TextPrimary,
+                        checkedTrackColor = MintAccent,
+                        checkedBorderColor = MintAccent,
+                        uncheckedThumbColor = TextSecondary,
+                        uncheckedTrackColor = NavySurfaceElevated,
+                        uncheckedBorderColor = BorderStrokeColor
                     ),
-                    modifier = Modifier.scale(0.85f)
+                    modifier = Modifier.scale(0.9f)
                 )
             }
 
@@ -2311,7 +2343,7 @@ fun ButtonRowItem(
                         )
                     },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(color = Color.White),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
                         focusManager.clearFocus()
@@ -2335,14 +2367,14 @@ fun ButtonRowItem(
                                 }
                             }
                         },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SurfaceCard,
-                        unfocusedContainerColor = SurfaceCard,
-                        focusedBorderColor = AccentCyan,
+                        focusedContainerColor = NavyBackground,
+                        unfocusedContainerColor = NavyBackground,
+                        focusedBorderColor = MintAccent,
                         unfocusedBorderColor = BorderStrokeColor,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
                         focusedPlaceholderColor = IOSSubText,
                         unfocusedPlaceholderColor = IOSSubText
                     )
@@ -2358,11 +2390,12 @@ fun ButtonRowItem(
             ) {
                 Text(Strings.get(context, "group", currentLang), style = MaterialTheme.typography.bodySmall, color = IOSSubText)
                 listOf(1 to Strings.get(context, "group_1", currentLang), 2 to Strings.get(context, "group_2", currentLang), 3 to Strings.get(context, "group_3", currentLang)).forEach { (grpId, label) ->
+                    // 그룹 색은 라벨(그룹1(빨강)·그룹2(노랑)·그룹3(파랑))과 플로팅 버튼 테두리 색에 맞춘다.
                     val chipColor = when(grpId) {
-                        1 -> IOSRed
-                        2 -> IOSOrange
-                        3 -> IOSBlue
-                        else -> IOSBlue
+                        1 -> Color(0xFFEF4444)
+                        2 -> Color(0xFFFFD700)
+                        3 -> Color(0xFF3B82F6)
+                        else -> Color(0xFF3B82F6)
                     }
                     val isGroupSelected = groupState == grpId
                     Surface(
@@ -2378,14 +2411,15 @@ fun ButtonRowItem(
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isGroupSelected) chipColor else IOSCardBorder,
-                        modifier = Modifier.height(28.dp)
+                        color = if (isGroupSelected) chipColor else NavySurfaceElevated,
+                        border = BorderStroke(1.dp, if (isGroupSelected) chipColor else BorderStrokeColor),
+                        modifier = Modifier.height(30.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
+                                color = if (isGroupSelected) (if (grpId == 2) NavyBackground else TextPrimary) else TextSecondary,
                                 fontWeight = if (isGroupSelected) FontWeight.Bold else FontWeight.Normal
                             )
                         }
@@ -2402,16 +2436,17 @@ fun ButtonRowItem(
             ) {
                 Surface(
                     onClick = onSelectClick,
-                    shape = RoundedCornerShape(10.dp),
-                    color = IOSBlue
+                    shape = RoundedCornerShape(14.dp),
+                    color = IOSBlue,
+                    modifier = Modifier.height(48.dp)
                 ) {
-                    Text(
-                        text = Strings.get(context, "change", currentLang),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = Strings.get(context, "change", currentLang),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                    }
                 }
                 if (canDelete) {
                     Spacer(modifier = Modifier.width(6.dp))

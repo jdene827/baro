@@ -52,6 +52,18 @@ import androidx.core.widget.TextViewCompat
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
+// --- C안: Deep Navy x Violet Gradient x Mint Accent (플로팅 오버레이용) ---
+private val C_BG = 0xFF0B1026.toInt()
+private val C_SURFACE = 0xFF141B38.toInt()
+private val C_SURFACE_ELEVATED = 0xFF1B2447.toInt()
+private val C_BORDER = 0xFF2A3563.toInt()
+private val C_VIOLET = 0xFF6D5CFF.toInt()
+private val C_VIOLET_DEEP = 0xFF4C3FD9.toInt()
+private val C_MINT = 0xFF3AEEB0.toInt()
+private val C_TEXT = 0xFFF2F4FF.toInt()
+private val C_TEXT_MUTED = 0xFF9BA4C7.toInt()
+private val C_TEXT_DIM = 0xFF5E6A92.toInt()
+
 class FloatingOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
@@ -124,7 +136,7 @@ class FloatingOverlayService : Service() {
 
     class AlignmentGuideView(context: Context) : View(context) {
         private val paint = Paint().apply {
-            color = "#38BDF8".toColorInt()
+            color = C_MINT
             strokeWidth = 3f
             style = Paint.Style.STROKE
             pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
@@ -708,13 +720,14 @@ class FloatingOverlayService : Service() {
 
     private fun createMainFloatingButton(buttonSize: Int) {
         val (savedX, savedY) = AppPrefs.getMainButtonPosition(this, 40, 100)
-        val strokeColor = getBorderColorForGroup(1)
-
+        // C안 메인 플로팅 버튼: 바이올렛 그라데이션(#6D5CFF -> #4C3FD9) 원형 + 민트(#3AEEB0) 테두리
         val backgroundDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 24f
-            setStroke(4, strokeColor)
-            setColor(0xF00F172A.toInt())
+            gradientType = GradientDrawable.LINEAR_GRADIENT
+            orientation = GradientDrawable.Orientation.TL_BR
+            colors = intArrayOf(C_VIOLET, C_VIOLET_DEEP)
+            cornerRadius = buttonSize / 2f
+            setStroke(4, C_MINT)
         }
 
         val container = FrameLayout(this).apply {
@@ -1043,9 +1056,9 @@ class FloatingOverlayService : Service() {
             minimumWidth = popupWidth
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 20f
-                setStroke(2, "#475569".toColorInt())
-                setColor(0xF40F172A.toInt())
+                cornerRadius = 24 * density
+                setStroke(2, C_BORDER)
+                setColor(0xF70B1026.toInt())
             }
             setPadding(20, 16, 20, 16)
             @Suppress("ClickableViewAccessibility")
@@ -1062,7 +1075,7 @@ class FloatingOverlayService : Service() {
         }
         val titleText = TextView(this).apply {
             text = Strings.get(this@FloatingOverlayService, "system_panel", lang)
-            setTextColor(Color.WHITE)
+            setTextColor(C_TEXT)
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -1070,14 +1083,14 @@ class FloatingOverlayService : Service() {
         }
         val editButton = TextView(this).apply {
             text = Strings.get(this@FloatingOverlayService, "panel_edit", lang)
-            setTextColor(Color.WHITE)
+            setTextColor(C_TEXT)
             textSize = 11f
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 8 * density
-                setStroke(2, "#475569".toColorInt())
-                setColor("#334155".toColorInt())
+                cornerRadius = 10 * density
+                setStroke(2, C_BORDER)
+                setColor(C_SURFACE_ELEVATED)
             }
             setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), (4 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -1297,19 +1310,25 @@ class FloatingOverlayService : Service() {
                 } else {
                     iconView.setImageResource(iconRes)
                 }
+                // C안: ON 타일은 민트(#3AEEB0) + 딥 네이비 아이콘/글자, OFF 타일은 #1B2447 + 보조 텍스트
                 tile.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 14 * density
-                    setColor(if (state == true) onColor else "#1E293B".toColorInt())
+                    if (state == true) {
+                        setColor(C_MINT)
+                    } else {
+                        setColor(C_SURFACE_ELEVATED)
+                        setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
+                    }
                 }
                 iconView.setColorFilter(
                     when (state) {
-                        true -> Color.WHITE
-                        null -> "#CBD5E1".toColorInt()
-                        else -> "#64748B".toColorInt()
+                        true -> C_BG
+                        null -> C_TEXT
+                        else -> C_TEXT_MUTED
                     },
                 )
-                labelView.setTextColor(if (state == true) Color.WHITE else "#94A3B8".toColorInt())
+                labelView.setTextColor(if (state == true) C_BG else C_TEXT_MUTED)
             }
             tileUpdates.add(update)
             update()
@@ -1356,15 +1375,15 @@ class FloatingOverlayService : Service() {
             val valueText = TextView(this).apply {
                 @Suppress("SetTextI18n")
                 text = "${(initVal * 100) / maxVal.coerceAtLeast(1)}%"
-                setTextColor(Color.WHITE)
+                setTextColor(C_TEXT)
                 textSize = 10.5f
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 10f
-                    setStroke(2, "#475569".toColorInt())
-                    setColor("#1E293B".toColorInt())
+                    setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
+                    setColor(C_SURFACE_ELEVATED)
                 }
                 setPadding(4, 2, 4, 2)
                 layoutParams = LinearLayout.LayoutParams(
@@ -1376,7 +1395,7 @@ class FloatingOverlayService : Service() {
             }
             val labelPill = TextView(this).apply {
                 text = labelText
-                setTextColor(Color.WHITE)
+                setTextColor(C_TEXT)
                 textSize = 11f
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -1395,6 +1414,7 @@ class FloatingOverlayService : Service() {
             fun refreshPill() {
                 val active = labelActive?.invoke() ?: false
                 labelPill.text = if (active) labelText else pillIdleText
+                labelPill.setTextColor(if (active && labelActiveColor == C_MINT) C_BG else C_TEXT)
                 labelPill.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 10f
@@ -1402,8 +1422,8 @@ class FloatingOverlayService : Service() {
                         setStroke(2, labelActiveColor)
                         setColor(labelActiveColor)
                     } else {
-                        setStroke(2, "#475569".toColorInt())
-                        setColor("#1E293B".toColorInt())
+                        setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
+                        setColor(C_SURFACE_ELEVATED)
                     }
                 }
             }
@@ -1415,7 +1435,8 @@ class FloatingOverlayService : Service() {
                 isEnabled = enabled
                 alpha = if (enabled) 1.0f else 0.4f
                 progressTintList = ColorStateList.valueOf(accent)
-                thumbTintList = ColorStateList.valueOf(Color.WHITE)
+                progressBackgroundTintList = ColorStateList.valueOf(C_SURFACE_ELEVATED)
+                thumbTintList = ColorStateList.valueOf(C_MINT)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
                         if (fromUser) {
@@ -1476,7 +1497,7 @@ class FloatingOverlayService : Service() {
                         pillIdleText = Strings.get(this@FloatingOverlayService, "pill_volume", lang),
                         maxVal = audioManagerForPanel.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
                         initVal = audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC),
-                        accent = 0xFF2563EB.toInt(),
+                        accent = C_VIOLET,
                         enabled = true,
                         onUserChange = { value ->
                             if (value > 0) lastNonZeroVolume = value
@@ -1488,7 +1509,7 @@ class FloatingOverlayService : Service() {
                         labelActive = {
                             audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
                         },
-                        labelActiveColor = 0xFFEF4444.toInt(),
+                        labelActiveColor = 0xFFFF453A.toInt(),
                         onLabelClick = {
                             val cur = audioManagerForPanel.getStreamVolume(AudioManager.STREAM_MUSIC)
                             if (cur > 0) {
@@ -1521,7 +1542,8 @@ class FloatingOverlayService : Service() {
                         pillIdleText = Strings.get(this@FloatingOverlayService, "pill_brightness", lang),
                         maxVal = 255,
                         initVal = brightnessInit,
-                        accent = 0xFFF59E0B.toInt(),
+                        accent = C_VIOLET,
+                        labelActiveColor = C_MINT,
                         enabled = canWriteSettings,
                         onUserChange = { value ->
                             runCatching {
@@ -1580,7 +1602,7 @@ class FloatingOverlayService : Service() {
 
         val hintText = TextView(this).apply {
             text = Strings.get(this@FloatingOverlayService, "system_panel_hint", lang)
-            setTextColor(Color.WHITE)
+            setTextColor(C_TEXT_MUTED)
             textSize = 9f
             gravity = Gravity.CENTER
             setPadding(0, (8 * density).toInt(), 0, 0)
@@ -1681,7 +1703,8 @@ class FloatingOverlayService : Service() {
         val orderedSet = indices.keys
         val checked = allItems.map { (id, _) -> id in current }.toMutableList()
 
-        val dialog = android.app.AlertDialog.Builder(this)
+        // C안 딥 네이비 다이얼로그 테마(#141B38 카드 · 민트 체크/버튼)를 입힌다.
+        val dialog = android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, R.style.Theme_Baro_Dialog))
             .setTitle(Strings.get(this, "panel_edit_title", lang))
             .setMultiChoiceItems(
                 allItems.map { (_, label) -> label }.toTypedArray(),
@@ -1752,9 +1775,9 @@ class FloatingOverlayService : Service() {
             minimumWidth = popupWidth
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 20f
-                setStroke(2, "#475569".toColorInt())
-                setColor(0xF40F172A.toInt())
+                cornerRadius = 24 * density
+                setStroke(2, C_BORDER)
+                setColor(0xF70B1026.toInt())
             }
             setPadding(20, 16, 20, 16)
             @Suppress("ClickableViewAccessibility")
@@ -1767,7 +1790,7 @@ class FloatingOverlayService : Service() {
 
         val titleText = TextView(this).apply {
             text = Strings.get(this@FloatingOverlayService, "app_menu_title", lang)
-            setTextColor(Color.WHITE)
+            setTextColor(C_TEXT)
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -1852,9 +1875,9 @@ class FloatingOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val spacing = (8 * density).toInt()
-        val tileHeight = (44 * density).toInt()
+        val tileHeight = (48 * density).toInt()
 
-        for ((iconRes, _, label, onColor, isOn, onTap, _) in tileItems) {
+        for ((iconRes, _, label, _, isOn, onTap, _) in tileItems) {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -1883,19 +1906,25 @@ class FloatingOverlayService : Service() {
             )
 
             val state = runCatching { isOn() }.getOrNull()
+            // C안: ON 타일은 민트(#3AEEB0) + 딥 네이비 아이콘/글자, OFF 타일은 #1B2447 + 보조 텍스트
             tile.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 14 * density
-                setColor(if (state == true) onColor else "#1E293B".toColorInt())
+                if (state == true) {
+                    setColor(C_MINT)
+                } else {
+                    setColor(C_SURFACE_ELEVATED)
+                    setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
+                }
             }
             iconView.setColorFilter(
                 when (state) {
-                    true -> Color.WHITE
-                    null -> "#CBD5E1".toColorInt()
-                    else -> "#64748B".toColorInt()
+                    true -> C_BG
+                    null -> C_TEXT
+                    else -> C_TEXT_MUTED
                 },
             )
-            labelView.setTextColor(if (state == true) Color.WHITE else "#94A3B8".toColorInt())
+            labelView.setTextColor(if (state == true) C_BG else C_TEXT_MUTED)
 
             tile.setOnClickListener {
                 popupDismissHandler.removeCallbacks(popupDismissRunnable)
@@ -1940,15 +1969,15 @@ class FloatingOverlayService : Service() {
         val tvTransValue = TextView(this).apply {
             @Suppress("SetTextI18n")
             text = "$currentPercent%"
-            setTextColor(Color.WHITE)
+            setTextColor(C_TEXT)
             textSize = 10.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 10f
-                setStroke(2, "#475569".toColorInt())
-                setColor("#1E293B".toColorInt())
+                setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
+                setColor(C_SURFACE_ELEVATED)
             }
             setPadding(4, 2, 4, 2)
             layoutParams = LinearLayout.LayoutParams(
@@ -1964,6 +1993,9 @@ class FloatingOverlayService : Service() {
             progress = currentPercent
             isEnabled = isTransparent
             alpha = if (isTransparent) 1.0f else 0.4f
+            progressTintList = ColorStateList.valueOf(C_VIOLET)
+            progressBackgroundTintList = ColorStateList.valueOf(C_SURFACE_ELEVATED)
+            thumbTintList = ColorStateList.valueOf(C_MINT)
             val params = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1974,7 +2006,7 @@ class FloatingOverlayService : Service() {
 
         val tvSliderLabel = TextView(this).apply {
             text = if (isTransparent) Strings.get(this@FloatingOverlayService, "transparency_on", lang).trim() else Strings.get(this@FloatingOverlayService, "transparency_off", lang).trim()
-            setTextColor(Color.WHITE)
+            setTextColor(if (isTransparent) C_BG else C_TEXT)
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -1983,8 +2015,13 @@ class FloatingOverlayService : Service() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 10f
-                setStroke(2, "#475569".toColorInt())
-                setColor(if (isTransparent) "#0284C7".toColorInt() else "#1E293B".toColorInt())
+                if (isTransparent) {
+                    setStroke(2, C_MINT)
+                    setColor(C_MINT)
+                } else {
+                    setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
+                    setColor(C_SURFACE_ELEVATED)
+                }
             }
             setPadding(8, 2, 8, 2)
             val params = LinearLayout.LayoutParams(
@@ -2001,9 +2038,10 @@ class FloatingOverlayService : Service() {
                     lastNonTransparentAlpha = alpha
                     AppPrefs.setTransparencyAlpha(this@FloatingOverlayService, 1.0f)
                     text = Strings.get(this@FloatingOverlayService, "transparency_off", lang).trim()
+                    setTextColor(C_TEXT)
                     (background as? GradientDrawable)?.let { bg ->
-                        bg.setColor("#1E293B".toColorInt())
-                        bg.setStroke(2, "#475569".toColorInt())
+                        bg.setColor(C_SURFACE_ELEVATED)
+                        bg.setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
                     }
                     seekBar.isEnabled = false
                     seekBar.alpha = 0.4f
@@ -2014,9 +2052,10 @@ class FloatingOverlayService : Service() {
                     val restorePercent = (restoreAlpha * 100).toInt()
                     AppPrefs.setTransparencyAlpha(this@FloatingOverlayService, restoreAlpha)
                     text = Strings.get(this@FloatingOverlayService, "transparency_on", lang).trim()
+                    setTextColor(C_BG)
                     (background as? GradientDrawable)?.let { bg ->
-                        bg.setColor("#0284C7".toColorInt())
-                        bg.setStroke(2, "#0284C7".toColorInt())
+                        bg.setColor(C_MINT)
+                        bg.setStroke(2, C_MINT)
                     }
                     seekBar.isEnabled = true
                     seekBar.alpha = 1.0f
@@ -2077,7 +2116,7 @@ class FloatingOverlayService : Service() {
 
         val tvSizeLabel = TextView(this).apply {
             text = Strings.get(this@FloatingOverlayService, "icon_size_label", lang).trim()
-            setTextColor(Color.WHITE)
+            setTextColor(C_TEXT)
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -2086,8 +2125,8 @@ class FloatingOverlayService : Service() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 10f
-                setStroke(2, "#475569".toColorInt())
-                setColor("#1E293B".toColorInt())
+                setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
+                setColor(C_SURFACE_ELEVATED)
             }
             setPadding(8, 2, 8, 2)
             val params = LinearLayout.LayoutParams(
@@ -2102,15 +2141,15 @@ class FloatingOverlayService : Service() {
         val tvSizeValue = TextView(this).apply {
             @Suppress("SetTextI18n")
             text = "${currentSize}px"
-            setTextColor(Color.WHITE)
+            setTextColor(C_TEXT)
             textSize = 10.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 10f
-                setStroke(2, "#475569".toColorInt())
-                setColor("#1E293B".toColorInt())
+                setStroke((1 * density).toInt().coerceAtLeast(1), C_BORDER)
+                setColor(C_SURFACE_ELEVATED)
             }
             setPadding(4, 2, 4, 2)
             layoutParams = LinearLayout.LayoutParams(
@@ -2124,6 +2163,9 @@ class FloatingOverlayService : Service() {
         val sizeSeekBar = SeekBar(this).apply {
             max = 100
             progress = ((currentSize - 100).toFloat() / 100f * 100f).toInt().coerceIn(0, 100)
+            progressTintList = ColorStateList.valueOf(C_VIOLET)
+            progressBackgroundTintList = ColorStateList.valueOf(C_SURFACE_ELEVATED)
+            thumbTintList = ColorStateList.valueOf(C_MINT)
             val params = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -2272,11 +2314,12 @@ class FloatingOverlayService : Service() {
             val groupIdx = AppPrefs.getButtonGroup(this, i)
             val strokeColor = getBorderColorForGroup(groupIdx)
 
+            // C안 보조 플로팅 버튼: 딥 네이비 서피스(#141B38, 90%) 둥근 사각형 + 그룹 색 테두리
             val backgroundDrawable = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 16f
+                cornerRadius = buttonSize * 0.30f
                 setStroke(4, strokeColor)
-                setColor(0x88000000.toInt())
+                setColor(0xE6141B38.toInt())
             }
 
             val langForLabel = AppPrefs.getLanguage(this)
@@ -2333,7 +2376,7 @@ class FloatingOverlayService : Service() {
                         if (FlashlightHelper.isTorchOn) {
                             setColorFilter("#FFD700".toColorInt())
                         } else {
-                            setColorFilter("#94A3B8".toColorInt())
+                            setColorFilter(C_TEXT_MUTED)
                         }
                     }
                     "ACTION_COUNTER" -> setImageDrawable(null)
@@ -2345,10 +2388,10 @@ class FloatingOverlayService : Service() {
                         val volPercent = (curVol * 100) / maxVol
                         if (volPercent == 0) {
                             setImageResource(R.drawable.ic_qs_volume)
-                            setColorFilter("#64748B".toColorInt())
+                            setColorFilter(C_TEXT_DIM)
                         } else {
                             setImageResource(R.drawable.ic_qs_volume)
-                            setColorFilter("#FACC15".toColorInt())
+                            setColorFilter(C_MINT)
                         }
                     }
                     "ACTION_WIFI" -> setImageResource(R.drawable.ic_qs_wifi)
@@ -2382,7 +2425,7 @@ class FloatingOverlayService : Service() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.CENTER,
                 )
-                setTextColor(if (pkg == "ACTION_VOLUME") "#FACC15".toColorInt() else Color.WHITE)
+                setTextColor(if (pkg == "ACTION_VOLUME") C_MINT else C_TEXT)
                 textSize = dynamicTextSize
                 setTypeface(null, Typeface.BOLD)
                 setShadowLayer(10f, 2f, 2f, Color.BLACK)
@@ -2390,7 +2433,7 @@ class FloatingOverlayService : Service() {
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         cornerRadius = 8f
-                        setColor(0xCC0F172A.toInt())
+                        setColor(0xE61B2447.toInt())
                     }
                     setPadding(8, 2, 8, 2)
                 }
@@ -2441,7 +2484,7 @@ class FloatingOverlayService : Service() {
                     text = floatingLabel
                     // 글자 크기는 밀도·글꼴 배율을 반영한 px로 계산해 둔 값(FloatingLabelLayout)을 쓴다.
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, labelMetrics.textPx)
-                    setTextColor(Color.WHITE)
+                    setTextColor(C_TEXT)
                     setTypeface(null, Typeface.BOLD)
                     gravity = Gravity.CENTER
                     maxLines = 1
@@ -2450,8 +2493,8 @@ class FloatingOverlayService : Service() {
                     setShadowLayer(4f, 0f, 1f, Color.BLACK)
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
-                        cornerRadius = (buttonSize * 0.03f).coerceAtLeast(3f)
-                        setColor(0xB30F172A.toInt())
+                        cornerRadius = (buttonSize * 0.06f).coerceAtLeast(4f)
+                        setColor(0xE61B2447.toInt())
                     }
                     val padH = (buttonSize * 0.025f).toInt().coerceAtLeast(2)
                     val padV = FloatingLabelLayout.padV(buttonSize)
@@ -2611,7 +2654,7 @@ class FloatingOverlayService : Service() {
                                         // 전체 버튼을 다시 만들면 돌아가는 스탑워치가 초기화되므로 아이콘 색만 바로 바꾼다.
                                         val torchOn = FlashlightHelper.toggle(this)
                                         BaroAnalytics.logFlashlightToggle(this)
-                                        imageView.setColorFilter(if (torchOn) "#FFD700".toColorInt() else "#94A3B8".toColorInt())
+                                        imageView.setColorFilter(if (torchOn) "#FFD700".toColorInt() else C_TEXT_MUTED)
                                     }
                                     "ACTION_COUNTER" -> {
                                         val now = System.currentTimeMillis()

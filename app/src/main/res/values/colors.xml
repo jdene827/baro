@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- C안: Deep Navy x Violet Gradient x Mint Accent -->
+    <color name="baro_navy_background">#0B1026</color>
+    <color name="baro_navy_surface">#141B38</color>
+    <color name="baro_navy_surface_elevated">#1B2447</color>
+    <color name="baro_navy_border">#2A3563</color>
+    <color name="baro_violet_primary">#6D5CFF</color>
+    <color name="baro_violet_deep">#4C3FD9</color>
+    <color name="baro_mint_accent">#3AEEB0</color>
+    <color name="baro_text_soft_white">#F2F4FF</color>
+    <color name="baro_text_muted">#9BA4C7</color>
+</resources>
