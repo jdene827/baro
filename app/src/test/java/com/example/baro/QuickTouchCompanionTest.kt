@@ -1,6 +1,8 @@
 package com.example.baro
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickTouchCompanionTest {
@@ -10,6 +12,20 @@ class QuickTouchCompanionTest {
             listOf("com.jdene.riderremote", "com.jdene.riderremote.test"),
             quickTouchPackageCandidates(),
         )
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun englishCompanionCardNamesTheAppRemoteKeyAndVoiceTouchNotQuickTouch() {
+        val en = Strings::class.java.getDeclaredField("en").apply { isAccessible = true }
+            .get(Strings) as Map<String, String>
+        val title = en.getValue("companion_quick_touch_title")
+        val open = en.getValue("companion_quick_touch_open")
+
+        assertTrue(title.contains("RemoteKey & VoiceTouch"))
+        assertTrue(open.contains("RemoteKey & VoiceTouch"))
+        assertFalse(title.contains("QuickTouch"))
+        assertFalse(open.contains("QuickTouch"))
     }
 
     @Test
