@@ -63,7 +63,6 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import java.lang.ref.WeakReference
@@ -287,6 +286,12 @@ private object RewardedAdManager {
             if (activity == null) onFinished()
             return
         }
+        // UMP 동의 전(또는 유럽에서 거부한 경우)에는 광고를 요청하지 않는다.
+        if (!ConsentManager.canRequestAds.value) {
+            Toast.makeText(context, Strings.get(context, "rewarded_ad_load_fail", AppPrefs.getLanguage(context)), Toast.LENGTH_SHORT).show()
+            onFinished()
+            return
+        }
         applicationContext = context.applicationContext
         val request = Request(WeakReference(activity), onRewardEarned, onFinished)
         val ad = cachedAd
@@ -302,6 +307,15 @@ private object RewardedAdManager {
     private fun loadAd() {
         val context = applicationContext ?: return
         if (isLoading || cachedAd != null) return
+        if (!ConsentManager.canRequestAds.value) {
+            val request = pendingRequest
+            pendingRequest = null
+            if (request != null) {
+                Toast.makeText(context, Strings.get(context, "rewarded_ad_load_fail", AppPrefs.getLanguage(context)), Toast.LENGTH_SHORT).show()
+                request.onFinished()
+            }
+            return
+        }
         isLoading = true
         RewardedAd.load(context, ACTIVE_REWARDED_AD_UNIT_ID, AdRequest.Builder().build(),
             object : RewardedAdLoadCallback() {
@@ -364,6 +378,9 @@ fun showRewardedAd(context: Context, onRewardEarned: () -> Unit, onAdClosed: () 
 
 @Composable
 fun GoogleAdBanner() {
+    // UMP 동의가 확정(canRequestAds=true)된 뒤에만 배너 뷰를 만들고 광고를 요청한다.
+    val canRequestAds by ConsentManager.canRequestAds.collectAsState()
+    if (!canRequestAds) return
     val context = LocalContext.current
     val currentAdUnitId = ACTIVE_BANNER_AD_UNIT_ID
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
@@ -386,6 +403,8 @@ fun GoogleAdBanner() {
 
 @Composable
 fun ExitBannerAd() {
+    val canRequestAds by ConsentManager.canRequestAds.collectAsState()
+    if (!canRequestAds) return
     val context = LocalContext.current
     val adView = remember {
         AdView(context).apply {
@@ -405,6 +424,9 @@ fun ExitBannerAd() {
 fun FloatingAppScreen() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    // UMP 동의 상태 — 광고는 동의가 확정된 뒤에만 요청하고, 개인정보 옵션 항목은 REQUIRED일 때만 보여 준다.
+    val canRequestAds by ConsentManager.canRequestAds.collectAsState()
+    val privacyOptionsRequired by ConsentManager.privacyOptionsRequired.collectAsState()
 
     var hasPermission by remember {
         mutableStateOf(
@@ -760,15 +782,17 @@ fun FloatingAppScreen() {
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(250.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ExitBannerAd()
+                    if (canRequestAds) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(250.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ExitBannerAd()
+                        }
+                        Spacer(modifier = Modifier.height(24.dp))
                     }
-                    Spacer(modifier = Modifier.height(24.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -830,7 +854,7 @@ fun FloatingAppScreen() {
 
     LaunchedEffect(Unit) {
         launch(Dispatchers.IO) {
-            MobileAds.initialize(context)
+            // MobileAds.initialize 는 ConsentManager 가 UMP 동의 확인 뒤에만 호출한다.
             val pm = context.packageManager
             val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
@@ -1611,6 +1635,48 @@ fun FloatingAppScreen() {
                             style = MaterialTheme.typography.bodySmall,
                             color = IOSSubText
                         )
+                    }
+                }
+            }
+
+            // UMP가 개인정보 옵션 진입점을 요구(REQUIRED)하는 지역에서만 보인다 — 한국 등 비대상 지역에는 숨김.
+            if (privacyOptionsRequired) {
+                item {
+                    Surface(
+                        onClick = {
+                            val activity = context.findActivity()
+                            if (activity != null) {
+                                ConsentManager.showPrivacyOptionsForm(activity) { errorMessage ->
+                                    if (errorMessage != null) {
+                                        Toast.makeText(
+                                            context,
+                                            Strings.get(context, "privacy_options_open_failed", currentLang),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(BentoCornerCard),
+                        color = IOSCardBackground,
+                        border = BorderStroke(1.dp, IOSCardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = Strings.get(context, "privacy_options_title", currentLang),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = Strings.get(context, "privacy_options_desc", currentLang),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = IOSSubText
+                            )
+                        }
                     }
                 }
             }

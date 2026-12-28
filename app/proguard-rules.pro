@@ -2,6 +2,9 @@
 -keep class com.google.android.gms.ads.** { *; }
 -keep class com.google.ads.** { *; }
 
+# Google UMP (User Messaging Platform) — 개인정보 동의 양식
+-keep class com.google.android.ump.** { *; }
+
 # App components and data models
 -keep class com.example.baro.MainActivity { *; }
 -keep class com.example.baro.FloatingOverlayService { *; }
