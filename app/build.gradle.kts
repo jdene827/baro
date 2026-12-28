@@ -31,8 +31,8 @@ android {
         applicationId = "app.baro"
         minSdk = 24
         targetSdk = 37
-        versionCode = 221
-        versionName = "1.2.21"
+        versionCode = 222
+        versionName = "1.2.22"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -131,5 +131,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.play.services.ads)
+    implementation(libs.user.messaging.platform)
     implementation(libs.androidx.appcompat)
 }
