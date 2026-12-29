@@ -125,6 +125,57 @@ class ConsentPolicyTest {
     }
 
     @Test
+    fun networkFailureKeepsPreviousPrivacyOptionsRequiredState() {
+        // 직전 상태가 REQUIRED(개인정보 옵션 진입점 노출)였다면 갱신 실패가 그 값을 false로 덮어쓰지 않는다.
+        val previous = ConsentPolicy.onConsentInfoUpdated(
+            canRequestAds = true,
+            requirement = PrivacyOptionsRequirement.REQUIRED
+        )
+
+        val state = ConsentPolicy.onConsentInfoUpdateFailed(
+            storedCanRequestAds = true,
+            previousState = previous
+        )
+
+        assertTrue(state.canRequestAds)
+        assertTrue(state.privacyOptionsRequired)
+        assertTrue(state.gatheringFinished)
+        assertTrue(ConsentPolicy.shouldRequestAds(state))
+    }
+
+    @Test
+    fun networkFailureDoesNotTurnShownPrivacyOptionsOffWhenStoredConsentBlocked() {
+        // 거부 등으로 광고가 막힌 REQUIRED 지역에서도 실패 시 진입점은 그대로 유지된다.
+        val previous = ConsentPolicy.onConsentInfoUpdated(
+            canRequestAds = false,
+            requirement = PrivacyOptionsRequirement.REQUIRED
+        )
+
+        val state = ConsentPolicy.onConsentInfoUpdateFailed(
+            storedCanRequestAds = false,
+            previousState = previous
+        )
+
+        assertFalse(state.canRequestAds)
+        assertTrue(state.privacyOptionsRequired)
+        assertTrue(state.gatheringFinished)
+        assertFalse(ConsentPolicy.shouldRequestAds(state))
+    }
+
+    @Test
+    fun networkFailureBeforeAnySuccessKeepsPrivacyOptionsHidden() {
+        // 첫 실행에서 성공한 적이 없으면 직전 상태는 기본값(false)이라 진입점을 숨긴다.
+        val state = ConsentPolicy.onConsentInfoUpdateFailed(
+            storedCanRequestAds = false,
+            previousState = ConsentUiState()
+        )
+
+        assertFalse(state.canRequestAds)
+        assertFalse(state.privacyOptionsRequired)
+        assertTrue(state.gatheringFinished)
+    }
+
+    @Test
     fun initializeIsCalledOnlyOnceEvenWhenStateUpdatesRepeat() {
         val allowed = ConsentPolicy.onConsentInfoUpdated(
             canRequestAds = true,

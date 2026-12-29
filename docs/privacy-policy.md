@@ -1,6 +1,6 @@
 # 바로 (Baro · app.baro) 개인정보처리방침
 
-시행일: 2026년 12월 18일
+시행일: 2026년 12월 29일 (버전 1.2.23)
 공개 URL: https://jdene827g.github.io/baro/privacy.html
 
 ## 1. 수집하거나 전송되는 정보
@@ -28,6 +28,8 @@
 
 홈 화면 하단 배너, 버튼 추가 시 보상형 광고, 종료 확인 팝업 배너에 Google AdMob을 사용합니다. Google의 처리 방식은 [Google 파트너 사이트 정책](https://policies.google.com/technologies/partner-sites)을 따릅니다. 기기 설정에서 광고 ID를 재설정하거나 맞춤 광고를 끌 수 있습니다.
 
+**유럽 경제 지역(EEA)·영국·스위스 광고 동의**: 위 지역에서는 앱을 처음 실행할 때 Google UMP(User Messaging Platform) 동의 양식으로 광고 개인정보 처리(맞춤 광고 등)에 대한 동의 여부를 묻습니다. 동의하지 않아도 앱의 모든 기능은 그대로 사용할 수 있으며, 이 경우 맞춤 광고가 아닌 광고만 게재되거나 광고가 표시되지 않을 수 있습니다. 동의는 언제든 앱 설정의 **「개인정보 보호 설정」**(광고 개인정보 설정, 영어 화면 `Privacy options`) 항목에서 변경하거나 철회할 수 있습니다.
+
 ## 4. 사용 통계 (Firebase Analytics)
 
 기능 사용 통계를 위해 Google Firebase Analytics를 사용합니다. 앱 인스턴스 ID·기기 및 앱 정보와 함께 **기능별 익명 사용 이벤트(이벤트 이름과 사용 횟수)만** 전송하며, 카운터 값, 볼륨·투명도·아이콘 크기 수치, 버튼 인덱스, 그룹 ID, 설정값 등 상세 정보는 전송하지 않습니다. [Firebase 개인정보 보호 안내](https://firebase.google.com/support/privacy), [Google 개인정보처리방침](https://policies.google.com/privacy)을 따릅니다.
@@ -48,7 +50,7 @@ jdene827@gmail.com
 
 # Baro (app.baro) Privacy Policy
 
-Effective date: December 18, 2026
+Effective date: December 29, 2026 (version 1.2.23)
 
 The English version of this policy is included in `docs/privacy-policy.html` (`#en` section) and at https://jdene827g.github.io/baro/privacy.html.
 
@@ -63,6 +65,8 @@ The app needs no account and does not collect your name, contact details or loca
 ## 3. Ads
 
 Google AdMob (bottom banner, rewarded ad, exit-dialog banner). See [Google's partner sites policy](https://policies.google.com/technologies/partner-sites).
+
+**Ad consent in the EEA, UK and Switzerland**: In these regions the app shows a Google UMP (User Messaging Platform) consent form on first launch to ask whether you consent to the processing of personal data for advertising (such as personalized ads). If you decline, every app feature still works; only non-personalized ads may be shown, or no ads may be shown. You can change or withdraw your consent at any time in the app under **Settings › Privacy options** (ad privacy settings; Korean screen `개인정보 보호 설정`).
 
 ## 4. Analytics
 
