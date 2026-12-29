@@ -20,3 +20,7 @@ local.properties
 # 디버그 테스트 APK 서명을 고정하기 위해 의도적으로 커밋하는 키
 !app/debug.keystore
 AppData/
+
+# 로컬 릴리스 빌드 산출물 (AAB·R8 mapping — 커밋하지 않음)
+/app/release/
+/app/production/release/

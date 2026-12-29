@@ -52,12 +52,17 @@ object ConsentPolicy {
 
     /**
      * 정보 갱신 실패(네트워크 오류 등) 폴백.
-     * UMP SDK가 보관 중인 이전 세션 동의 상태([storedCanRequestAds])만 그대로 따른다.
-     * 동의 요구 여부를 알 수 없으므로 개인정보 옵션 항목은 숨기고, 앱 기능은 아무것도 막지 않는다.
+     * UMP SDK가 보관 중인 이전 세션 동의 상태([storedCanRequestAds])만 그대로 따르고,
+     * 개인정보 옵션 항목 표시 여부는 이전 상태([previousState])를 그대로 유지한다.
+     * (REQUIRED였던 지역에서 일시적인 네트워크 오류로 진입점이 사라지지 않게 한다.)
+     * 앱 기능은 아무것도 막지 않는다.
      */
-    fun onConsentInfoUpdateFailed(storedCanRequestAds: Boolean): ConsentUiState = ConsentUiState(
+    fun onConsentInfoUpdateFailed(
+        storedCanRequestAds: Boolean,
+        previousState: ConsentUiState = ConsentUiState()
+    ): ConsentUiState = ConsentUiState(
         canRequestAds = storedCanRequestAds,
-        privacyOptionsRequired = false,
+        privacyOptionsRequired = previousState.privacyOptionsRequired,
         gatheringFinished = true
     )
 
@@ -128,42 +133,91 @@ object ConsentManager {
         inFlight = true
         gatheringAttempted = true
 
-        val info = consentInformation(activity)
-        val params = ConsentRequestParameters.Builder().build()
+        var info: ConsentInformation? = null
+        try {
+            val consentInfo = consentInformation(activity)
+            info = consentInfo
+            val params = ConsentRequestParameters.Builder().build()
 
-        info.requestConsentInfoUpdate(
-            activity,
-            params,
-            {
-                // 이전 세션 동의가 남아 있거나 비대상 지역이면 여기서 이미 true일 수 있어 먼저 반영한다.
-                applyState(
-                    ConsentPolicy.onConsentInfoUpdated(
-                        canRequestAds = info.canRequestAds(),
-                        requirement = info.privacyRequirement()
-                    )
-                )
-                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { formError ->
-                    inFlight = false
-                    if (formError != null) {
-                        Log.w(TAG, "Consent form failed: ${formError.errorCode} ${formError.message}")
-                    }
-                    // 양식이 닫힌 뒤 최종 상태(동의·거부·비대상 지역)를 다시 읽는다.
-                    applyState(
-                        ConsentPolicy.onConsentInfoUpdated(
-                            canRequestAds = info.canRequestAds(),
-                            requirement = info.privacyRequirement()
+            consentInfo.requestConsentInfoUpdate(
+                activity,
+                params,
+                {
+                    try {
+                        // 이전 세션 동의가 남아 있거나 비대상 지역이면 여기서 이미 true일 수 있어 먼저 반영한다.
+                        applyState(
+                            ConsentPolicy.onConsentInfoUpdated(
+                                canRequestAds = consentInfo.canRequestAds(),
+                                requirement = consentInfo.privacyRequirement()
+                            )
                         )
-                    )
+                        UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { formError ->
+                            inFlight = false
+                            if (formError != null) {
+                                Log.w(TAG, "Consent form failed: ${formError.errorCode} ${formError.message}")
+                            }
+                            // 양식이 닫힌 뒤 최종 상태(동의·거부·비대상 지역)를 다시 읽는다.
+                            try {
+                                applyState(
+                                    ConsentPolicy.onConsentInfoUpdated(
+                                        canRequestAds = consentInfo.canRequestAds(),
+                                        requirement = consentInfo.privacyRequirement()
+                                    )
+                                )
+                            } catch (t: Throwable) {
+                                Log.w(TAG, "Consent state read failed after form", t)
+                                applyUpdateFailed(consentInfo)
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        // 동의 양식 호출·상태 반영 중 예외가 나도 앱 기능은 막지 않는다.
+                        inFlight = false
+                        Log.w(TAG, "Consent info handling failed", t)
+                        applyUpdateFailed(consentInfo)
+                    }
+                },
+                { requestError ->
+                    inFlight = false
+                    // 실패(네트워크 오류 등)는 다음 실행·재생성 때 다시 시도할 수 있게 남겨 둔다.
+                    gatheringAttempted = false
+                    Log.w(TAG, "Consent info update failed: ${requestError.errorCode} ${requestError.message}")
+                    // 실패해도 앱 기능은 막지 않는다. SDK가 보관한 이전 세션 상태와 직전 privacyOptionsRequired를 유지한다.
+                    applyUpdateFailed(consentInfo)
                 }
-            },
-            { requestError ->
-                inFlight = false
-                // 실패(네트워크 오류 등)는 다음 실행·재생성 때 다시 시도할 수 있게 남겨 둔다.
-                gatheringAttempted = false
-                Log.w(TAG, "Consent info update failed: ${requestError.errorCode} ${requestError.message}")
-                // 실패해도 앱 기능은 막지 않는다. SDK가 보관한 이전 세션 상태만 따른다.
-                applyState(ConsentPolicy.onConsentInfoUpdateFailed(storedCanRequestAds = info.canRequestAds()))
+            )
+        } catch (t: Throwable) {
+            // 오프라인·SDK 예외 등으로 UMP 호출 자체가 실패해도 앱 기능은 막지 않는다.
+            inFlight = false
+            gatheringAttempted = false
+            Log.w(TAG, "Consent gather failed", t)
+            val stored = try {
+                info?.canRequestAds() ?: false
+            } catch (inner: Throwable) {
+                Log.w(TAG, "Stored consent state read failed", inner)
+                false
             }
+            applyState(
+                ConsentPolicy.onConsentInfoUpdateFailed(
+                    storedCanRequestAds = stored,
+                    previousState = _state.value
+                )
+            )
+        }
+    }
+
+    /** 갱신 실패 폴백 — SDK가 보관한 이전 세션 동의와 직전 privacyOptionsRequired를 유지한다. */
+    private fun applyUpdateFailed(info: ConsentInformation?) {
+        val stored = try {
+            info?.canRequestAds() ?: false
+        } catch (t: Throwable) {
+            Log.w(TAG, "Stored consent state read failed", t)
+            false
+        }
+        applyState(
+            ConsentPolicy.onConsentInfoUpdateFailed(
+                storedCanRequestAds = stored,
+                previousState = _state.value
+            )
         )
     }
 
@@ -188,9 +242,10 @@ object ConsentManager {
 
     private fun applyState(newState: ConsentUiState) {
         _state.value = newState
-        _canRequestAds.value = ConsentPolicy.shouldRequestAds(newState)
         _privacyOptionsRequired.value = newState.privacyOptionsRequired
         maybeInitializeAds()
+        // 레이스 방지: MobileAds 초기화 호출이 끝난 뒤에 광고 요청 허용을 발행한다.
+        _canRequestAds.value = ConsentPolicy.shouldRequestAds(newState)
     }
 
     private fun maybeInitializeAds() {
