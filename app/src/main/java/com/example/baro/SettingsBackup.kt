@@ -53,7 +53,7 @@ object SettingsBackup {
             ?: return PreviewResult.Rejected(ImportResult.NotBaroFile)
         val buttonsArray = settings.optJSONArray("buttons")
         val buttonCount = settings.optInt("buttonCount", buttonsArray?.length() ?: 0)
-            .coerceIn(AppPrefs.MIN_BUTTON_COUNT, AppPrefs.MAX_FREE_BUTTON_COUNT)
+            .coerceIn(AppPrefs.MIN_BUTTON_COUNT, AppPrefs.MAX_RESTORE_BUTTON_COUNT)
         return PreviewResult.Ready(
             exportedAt = root.optString("exportedAt", null)?.takeIf { it.isNotBlank() },
             appVersionName = root.optString("appVersionName", null)?.takeIf { it.isNotBlank() },
@@ -205,7 +205,8 @@ object SettingsBackup {
         val buttonsArray = settings.optJSONArray("buttons")
         val fileButtonCount = settings.optInt("buttonCount", buttonsArray?.length() ?: currentCount)
         // 현재 기기 개수가 아니라 백업 파일의 버튼 개수를 반영한다(파일에 2개만 있으면 2개만 복원).
-        val finalButtonCount = fileButtonCount.coerceIn(AppPrefs.MIN_BUTTON_COUNT, AppPrefs.MAX_FREE_BUTTON_COUNT)
+        // 버튼 개수 상한은 없고, 비정상으로 큰 백업 파일만 방어용 상한으로 잘라낸다.
+        val finalButtonCount = fileButtonCount.coerceIn(AppPrefs.MIN_BUTTON_COUNT, AppPrefs.MAX_RESTORE_BUTTON_COUNT)
 
         val validatedButtons = mutableListOf<ValidatedButton>()
 
@@ -215,7 +216,7 @@ object SettingsBackup {
             for (i in 0 until buttonsArray.length()) {
                 val bObj = buttonsArray.optJSONObject(i) ?: continue
                 val bIndex = bObj.optInt("index", -1)
-                if (bIndex < 0 || bIndex >= AppPrefs.MAX_FREE_BUTTON_COUNT) continue
+                if (bIndex < 0 || bIndex >= AppPrefs.MAX_RESTORE_BUTTON_COUNT) continue
 
                 val rawPkg = if (bObj.isNull("package")) null else bObj.optString("package", null)
                 if (rawPkg != null && rawPkg.length > 200) continue

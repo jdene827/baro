@@ -1200,7 +1200,8 @@ fun FloatingAppScreen() {
                             )
                         }
                     }
-                } else if (buttonCount < 10) {
+                } else {
+                    // 4번째 버튼부터는 보상형 광고 1회 시청으로 버튼 1개를 추가한다. 개수 상한은 없다.
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)

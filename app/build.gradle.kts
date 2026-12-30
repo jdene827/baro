@@ -31,8 +31,8 @@ android {
         applicationId = "app.baro"
         minSdk = 24
         targetSdk = 37
-        versionCode = 223
-        versionName = "1.2.23"
+        versionCode = 224
+        versionName = "1.2.24"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -89,6 +89,10 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        // 단위 테스트에서 ContextWrapper 테스트 더미를 만들 수 있도록 Android 스텁이 기본값을 돌려주게 한다.
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 androidComponents {
@@ -125,6 +129,8 @@ dependencies {
     implementation(libs.play.app.update.ktx)
     implementation(libs.play.review.ktx)
     testImplementation(libs.junit)
+    // JVM 단위 테스트에서는 android.jar의 org.json이 스텁이므로 실제 구현을 쓴다(백업/복원 테스트용).
+    testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)

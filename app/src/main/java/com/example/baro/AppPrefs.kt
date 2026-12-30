@@ -35,7 +35,12 @@ object AppPrefs {
     private const val KEY_REVIEW_LAST_AD_TIME = "review_last_ad_time"
     private const val DEFAULT_BUTTON_COUNT = 3
     const val MIN_BUTTON_COUNT = 1
-    const val MAX_FREE_BUTTON_COUNT = 10
+    /**
+     * 설정 백업/복원(JSON)에서만 쓰는 방어용 상한.
+     * 앱에서 보상형 광고로 버튼을 추가하는 데는 상한이 없다(기본 3개 무료 + 광고 1회당 1개씩 계속 추가).
+     * 손상되거나 비정상으로 큰 백업 파일이 슬롯을 대량으로 만들지 않도록 막는 용도다.
+     */
+    const val MAX_RESTORE_BUTTON_COUNT = 100
     const val MIN_TRANSPARENCY_ALPHA = 0.10f
     /** 플로팅 라벨(직접 지정) 최대 글자 수. 좁은 플로팅 버튼에서 말줄임 없이 읽히는 길이에 맞춘다. */
     const val MAX_BUTTON_LABEL_LENGTH = 12
@@ -73,6 +78,12 @@ object AppPrefs {
     private var cachedPrefs: SharedPreferences? = null
     @Volatile
     private var cachedRewardPrefs: SharedPreferences? = null
+
+    /** 단위 테스트에서 캐시된 SharedPreferences를 직접 주입하기 위한 내부 훅. */
+    internal fun setPreferencesForTest(prefs: SharedPreferences, rewardPrefs: SharedPreferences) {
+        cachedPrefs = prefs
+        cachedRewardPrefs = rewardPrefs
+    }
 
     private fun getPrefs(context: Context): SharedPreferences {
         var p = cachedPrefs
@@ -272,14 +283,21 @@ object AppPrefs {
         prefs.edit().putInt(KEY_BUTTON_SIZE, size).apply()
     }
 
-    fun getButtonCount(context: Context): Int {
+    fun getButtonCount(context: Context): Int = getButtonCount(rewardPreferences(context))
+
+    internal fun getButtonCount(rewardPrefs: SharedPreferences): Int {
         // 기본은 3개며, 사용자가 삭제해 1개까지 줄일 수 있다. 4개 이상 쓰던 사용자는 개수·배치·패키지가 그대로 유지된다.
-        val count = rewardPreferences(context).getInt(KEY_REWARDED_BUTTON_COUNT, DEFAULT_BUTTON_COUNT)
+        // 보상형 광고로 추가한 버튼 수에는 상한이 없다.
+        val count = rewardPrefs.getInt(KEY_REWARDED_BUTTON_COUNT, DEFAULT_BUTTON_COUNT)
         return count.coerceAtLeast(MIN_BUTTON_COUNT)
     }
 
     fun setButtonCount(context: Context, count: Int) {
-        rewardPreferences(context).edit().putInt(KEY_REWARDED_BUTTON_COUNT, count.coerceAtLeast(MIN_BUTTON_COUNT)).apply()
+        setButtonCount(rewardPreferences(context), count)
+    }
+
+    internal fun setButtonCount(rewardPrefs: SharedPreferences, count: Int) {
+        rewardPrefs.edit().putInt(KEY_REWARDED_BUTTON_COUNT, count.coerceAtLeast(MIN_BUTTON_COUNT)).apply()
     }
 
     fun addFreeButton(context: Context): Int {
@@ -292,15 +310,14 @@ object AppPrefs {
         return currentCount
     }
 
-    fun addRewardedButton(context: Context): Int {
-        val prefs = rewardPreferences(context)
-        val currentCount = getButtonCount(context)
-        if (currentCount < MAX_FREE_BUTTON_COUNT) {
-            val newCount = currentCount + 1
-            prefs.edit().putInt(KEY_REWARDED_BUTTON_COUNT, newCount).apply()
-            return newCount
-        }
-        return currentCount
+    /** 보상형 광고 1회 시청 보상: 버튼 1개 추가. 개수 상한 없이 계속 추가할 수 있다. */
+    fun addRewardedButton(context: Context): Int = addRewardedButton(rewardPreferences(context))
+
+    internal fun addRewardedButton(rewardPrefs: SharedPreferences): Int {
+        val currentCount = getButtonCount(rewardPrefs)
+        val newCount = if (currentCount < Int.MAX_VALUE) currentCount + 1 else currentCount
+        rewardPrefs.edit().putInt(KEY_REWARDED_BUTTON_COUNT, newCount).apply()
+        return newCount
     }
 
     fun isEnabled(context: Context, index: Int): Boolean {
