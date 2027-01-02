@@ -956,6 +956,63 @@ fun FloatingAppScreen() {
             contentPadding = PaddingValues(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                var dailyManualEnabled by remember { mutableStateOf(AppPrefs.isDailyManualEnabled(context)) }
+                val dailyNowMs = remember(dailyManualEnabled) { System.currentTimeMillis() }
+                val dailyLastOpenedAtMs = remember(dailyNowMs) { AppPrefs.getDailyLastOpenedAtMs(context) }
+                val dailyActive = DailyActivationPolicy.isActive(dailyLastOpenedAtMs, dailyNowMs, dailyManualEnabled)
+                Surface(
+                    shape = RoundedCornerShape(BentoCornerCard),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, if (dailyActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = Strings.get(context, "daily_activation_title", currentLang),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = Strings.get(context, "daily_activation_desc", currentLang),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (dailyActive) {
+                                    Strings.get(context, "daily_activation_badge_active", currentLang)
+                                        .format(
+                                            DailyActivationPolicy.remainingHours(dailyLastOpenedAtMs, dailyNowMs, dailyManualEnabled),
+                                            DailyActivationPolicy.remainingMinutes(dailyLastOpenedAtMs, dailyNowMs, dailyManualEnabled)
+                                        )
+                                } else {
+                                    Strings.get(context, "daily_activation_badge_expired", currentLang)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (dailyActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Switch(
+                            checked = dailyManualEnabled,
+                            onCheckedChange = { checked ->
+                                dailyManualEnabled = checked
+                                AppPrefs.setDailyManualEnabled(context, checked)
+                                if (checked) {
+                                    AppPrefs.recordDailyAppOpened(context)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
             if (!hasPermission) {
                 item {
                     Surface(

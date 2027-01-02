@@ -33,6 +33,8 @@ object AppPrefs {
     private const val KEY_FLOATING_USE_COUNT = "floating_use_count"
     private const val KEY_REVIEW_FIRST_OPEN_TIME = "review_first_open_time"
     private const val KEY_REVIEW_LAST_AD_TIME = "review_last_ad_time"
+    private const val KEY_DAILY_LAST_OPENED_AT_MS = "daily_last_opened_at_ms"
+    private const val KEY_DAILY_MANUAL_ENABLED = "daily_manual_enabled"
     private const val DEFAULT_BUTTON_COUNT = 3
     const val MIN_BUTTON_COUNT = 1
     /**
@@ -594,4 +596,25 @@ object AppPrefs {
     fun resetPanelItemOrder(context: Context) {
         getPrefs(context).edit().remove(KEY_PANEL_ITEM_ORDER).commit()
     }
+
+    fun recordDailyAppOpened(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        getPrefs(context).edit().putLong(KEY_DAILY_LAST_OPENED_AT_MS, nowMs).apply()
+    }
+
+    fun getDailyLastOpenedAtMs(context: Context): Long =
+        getPrefs(context).getLong(KEY_DAILY_LAST_OPENED_AT_MS, 0L)
+
+    fun isDailyManualEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_DAILY_MANUAL_ENABLED, true)
+
+    fun setDailyManualEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_DAILY_MANUAL_ENABLED, enabled).apply()
+    }
+
+    fun isDailyActivationActive(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean =
+        DailyActivationPolicy.isActive(
+            getDailyLastOpenedAtMs(context),
+            nowMs,
+            isDailyManualEnabled(context)
+        )
 }
