@@ -874,6 +874,17 @@ class FloatingOverlayService : Service() {
                         }
                         true
                     } else {
+                        if (!AppPrefs.isDailyActivationActive(this)) {
+                            val lang = AppPrefs.getLanguage(this)
+                            showToast(Strings.get(this, "daily_activation_required_toast", lang))
+                            runCatching {
+                                val openIntent = Intent(this, MainActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                }
+                                startActivity(openIntent)
+                            }
+                            return@setOnTouchListener true
+                        }
                         togglePopupMenu(currentButtonSize)
                         v.performClick()
                         false
@@ -2650,6 +2661,17 @@ class FloatingOverlayService : Service() {
                             true
                         } else {
                             if (!hasLongPressed) {
+                                if (!AppPrefs.isDailyActivationActive(this)) {
+                                    val lang = AppPrefs.getLanguage(this)
+                                    showToast(Strings.get(this, "daily_activation_required_toast", lang))
+                                    runCatching {
+                                        val openIntent = Intent(this, MainActivity::class.java).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                        }
+                                        startActivity(openIntent)
+                                    }
+                                    return@setOnTouchListener true
+                                }
                                 AppPrefs.incrementFloatingUseCount(this)
                                 when (pkg) {
                                     "ACTION_FLASHLIGHT" -> {

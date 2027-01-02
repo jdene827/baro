@@ -211,7 +211,12 @@ object Strings {
         "recommend_share_text" to "화면 위 플로팅 버튼으로 앱 전환을 빠르게 해 주는 앱, 바로를 추천해요!\nhttps://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}",
         "recommend_share_fail" to "공유할 앱이 없습니다.",
         "language_ko" to "한국어",
-        "language_en" to "English"
+        "language_en" to "English",
+        "daily_activation_title" to "배터리 절약 · 기능 활성화",
+        "daily_activation_desc" to "배터리를 아끼기 위해 미사용 시 꺼 주세요. 24시간 동안 앱을 열지 않으면 자동 일시정지되며, 앱을 열면 다시 활성화됩니다.",
+        "daily_activation_required_toast" to "배터리 절약을 위해 일시정지 상태예요. 바로 앱을 열어 켜 주세요.",
+        "daily_activation_badge_active" to "활성화 중 · %d시간 %d분 남음",
+        "daily_activation_badge_expired" to "일시정지 · 토글을 켜거나 앱을 열면 다시 활성화"
     )
 
     private val en = mapOf(
@@ -413,6 +418,11 @@ object Strings {
         "recommend_share_text" to "Check out Baro — floating quick buttons that make switching apps faster!\nhttps://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}",
         "recommend_share_fail" to "No app available to share.",
         "language_ko" to "한국어",
-        "language_en" to "English"
+        "language_en" to "English",
+        "daily_activation_title" to "Battery Saver · Active Status",
+        "daily_activation_desc" to "Turn off when not in use to save battery. Pauses automatically after 24 hours without opening the app; opening the app reactivates it.",
+        "daily_activation_required_toast" to "Paused to save battery. Open Baro to turn it back on.",
+        "daily_activation_badge_active" to "Active · %dh %dm left",
+        "daily_activation_badge_expired" to "Paused · Toggle on or open app to reactivate"
     )
 }
